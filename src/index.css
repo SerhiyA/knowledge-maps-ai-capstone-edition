@@ -1,0 +1,496 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    width: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    font-family: var(--font-inter), sans-serif;
+  }
+}
+
+@theme {
+  --color-primary-red: #D01722;
+  --color-primary-blue: #002588;
+  --color-primary-gray: #747474;
+  --color-primary-black: #151515;
+
+  --color-secondary-blue: #3B82F6;
+  --color-secondary-gray: #6B7280;
+
+  --color-light-red: #F9C8CB;
+  --color-light-blue: #D6E1FF;
+  --color-light-gray: #EDEDED;
+  --color-light-green: #C8F5C4;
+  --color-white: #FFFFFF;
+
+  --font-nunito: 'Nunito';
+  --font-inter: 'Inter', sans-serif;
+  --font-space-grotesk: 'SpaceGrotesk', sans-serif;
+  --text-11: 0.6875rem;
+  --text-12: 0.75rem;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-24: 1.5rem;
+  --text-20: 1.25rem;
+  --text-32: 2rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/Inter-Medium.ttf') format('truetype');
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  src: url('/fonts/Nunito-Medium.ttf') format('truetype');
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SpaceGrotesk';
+  src: url('/fonts/SpaceGrotesk-Medium.ttf') format('truetype');
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Animation for help tip */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Button animations */
+@keyframes buttonPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.7);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 0 10px rgba(236, 72, 153, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(236, 72, 153, 0);
+  }
+}
+
+@keyframes buttonShimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes buttonGlow {
+  0%, 100% {
+    box-shadow: 0 0 5px rgba(236, 72, 153, 0.5), 0 0 10px rgba(236, 72, 153, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 10px rgba(236, 72, 153, 0.8), 0 0 20px rgba(236, 72, 153, 0.5), 0 0 30px rgba(236, 72, 153, 0.3);
+  }
+}
+
+/* Animation utility classes */
+@layer utilities {
+  /* Font utilities */
+  .font-inter {
+    font-family: var(--font-inter), sans-serif;
+  }
+
+  .font-nunito {
+    font-family: var(--font-nunito), sans-serif;
+  }
+
+  .font-space-grotesk {
+    font-family: var(--font-space-grotesk), sans-serif;
+  }
+
+  /* Homepage specific font styles */
+  .homepage-container {
+    font-family: var(--font-nunito), sans-serif; /* Default body text */
+  }
+  
+  .homepage-container h1,
+  .homepage-container h2, 
+  .homepage-container h3,
+  .homepage-container h4,
+  .homepage-container h5,
+  .homepage-container h6 {
+    font-family: var(--font-space-grotesk), sans-serif; /* Headers */
+  }
+
+  /* Hide scrollbar while keeping scroll functionality */
+  .scrollbar-hide {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;  /* Chrome, Safari and Opera */
+  }
+
+  /* Animation utilities */
+  .animate-fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  .animate-button-pulse {
+    animation: buttonPulse 2s infinite;
+  }
+
+  .animate-button-shimmer {
+    background: linear-gradient(90deg, rgba(236, 72, 153, 0.1) 0%, rgba(236, 72, 153, 0.3) 50%, rgba(236, 72, 153, 0.1) 100%);
+    background-size: 200% 100%;
+    animation: buttonShimmer 2s infinite;
+  }
+
+  .animate-button-glow {
+    animation: buttonGlow 3s ease-in-out infinite;
+  }
+}
+
+
+.font-inter-100 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 100;
+  font-style: normal;
+}
+.font-inter-200 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 200;
+  font-style: normal;
+}
+
+.font-inter-300 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 300;
+  font-style: normal;
+}
+
+.font-inter-400 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  font-style: normal;
+}
+
+.font-inter-500 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 500;
+  font-style: normal;
+}
+
+.font-inter-600 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 600;
+  font-style: normal;
+}
+
+.font-inter-700 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 700;
+  font-style: normal;
+}
+
+.font-inter-800 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 800;
+  font-style: normal;
+}
+
+.font-inter-900 {
+  font-family: "Inter", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 900;
+  font-style: normal;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Constrain Amplify Authenticator to its parent card width.
+   Amplify exposes the container's max-width as a CSS variable that
+   overrides our selector-based rules at min-width: 30rem. */
+[data-amplify-authenticator] {
+  --amplify-components-authenticator-container-width-max: 100%;
+  width: 100%;
+}
+[data-amplify-authenticator] [data-amplify-container],
+[data-amplify-authenticator] [data-amplify-router] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Route transition animations */
+.route-transition {
+  transition: opacity 150ms ease-in-out;
+}
+
+.route-transition.fadeIn {
+  opacity: 1;
+}
+
+.route-transition.fadeOut {
+  opacity: 0;
+}
+
+/* Gradient border button */
+.gradient-border-button {
+  position: relative;
+  border: 2px solid transparent;
+  background: linear-gradient(white, white) padding-box, 
+              linear-gradient(90deg, #D01722, #D334FB, #8E34FB) border-box;
+}
+
+.gradient-border-button:hover {
+  background: linear-gradient(#f9fafb, #f9fafb) padding-box, 
+              linear-gradient(90deg, #B01520, #C024EB, #7E24EB) border-box;
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(90deg, #D01722, #D334FB, #8E34FB);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Articles rendered */
+
+.prose {
+  @apply text-primary-black;
+
+  * {
+    @apply font-inter;
+  }
+
+  h1 {
+    @apply mb-8 text-2xl;
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  ul, p {
+    @apply mb-6;
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 300;
+    font-style: normal;
+  }
+
+  ol {
+    @apply list-decimal list-inside pl-8;
+  }
+
+  ul {
+    @apply list-disc list-inside pl-8;
+  }
+
+  h2 {
+    @apply mb-8 text-xl;
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  h3 {
+    @apply mt-4 mb-6 text-lg;
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  strong {
+    font-family: "Inter", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  i {
+    @apply italic;
+  }
+
+  a {
+    @apply text-primary-blue underline;
+  }
+
+  /* Code highlighting styles */
+  .hljs {
+    @apply bg-gray-50 border border-gray-200 rounded-md p-4 text-sm;
+  }
+
+  .hljs.inline-code {
+    @apply bg-gray-100 border border-gray-300 rounded px-2 py-1 text-xs;
+  }
+
+  pre {
+    @apply overflow-x-auto;
+  }
+
+  pre code {
+    @apply block;
+  }
+
+  /* Dark theme support for code blocks */
+  @media (prefers-color-scheme: dark) {
+    .hljs {
+      @apply bg-gray-800 border-gray-700 text-gray-100;
+    }
+    
+    .hljs.inline-code {
+      @apply bg-gray-700 border-gray-600 text-gray-200;
+    }
+  }
+  /* Math rendering styles */
+  .math-display {
+    @apply my-4 text-center;
+  }
+
+  .math-error {
+    @apply bg-red-100 border border-red-300 text-red-700 px-2 py-1 rounded text-sm;
+  }
+
+  /* KaTeX specific styling */
+  .katex {
+    @apply text-xl;
+  }
+
+  .katex-display {
+    @apply my-4;
+  }
+
+  /* Ensure math doesn't break layout */
+  .katex-display .katex {
+    @apply text-center;
+  }
+
+  /* Dark theme support for math */
+  @media (prefers-color-scheme: dark) {
+    .math-error {
+      @apply bg-red-900 border-red-700 text-red-200;
+    }
+  }
+}
+
+/* Add to your global CSS or quill-custom.css */
+.ql-editor {
+  font-size: 1rem;
+  line-height: 1.75;
+}
+
+.ql-editor h1 {
+  font-size: 2em;
+  font-weight: 700;
+  margin-top: 1.5em;
+  margin-bottom: 0.75em;
+}
+
+.ql-editor h2 {
+  font-size: 1.5em;
+  font-weight: 700;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.ql-editor ol {
+  list-style-type: decimal;
+  padding-left: 1.5em;
+  margin: 1em 0;
+}
+
+.ql-editor ul {
+  list-style-type: disc;
+  padding-left: 1.5em;
+  margin: 1em 0;
+}
+
+.ql-editor li {
+  margin: 0.5em 0;
+}

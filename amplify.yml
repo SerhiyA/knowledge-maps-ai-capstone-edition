@@ -1,0 +1,46 @@
+version: 1
+backend:
+  phases:
+    build:
+      commands:
+        - echo "DEBUG=$DEBUG" >> .env
+        - cat .env
+        - nvm install 20.18.1
+        - nvm use 20.18.1
+        - yarn install --frozen-lockfile
+        - cd amplify/functions && yarn install --frozen-lockfile
+        - cd ../..
+        - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - 'echo "Node version: $(node --version)"'
+        - 'echo "NPM version: $(npm --version)"'
+        - nvm install 20.18.1
+        - nvm use 20.18.1
+        - node --version
+        - npm --version
+        - yarn install --frozen-lockfile
+        - rm -f tsconfig.tsbuildinfo
+        - rm -rf node_modules/.tmp
+    build:
+      commands:
+        - yarn run build
+        - echo "=== Build completed, checking dist folder ==="
+        - ls -la dist/
+        - echo "=== Checking fonts folder ==="
+        - ls -la dist/fonts/ || echo "Fonts folder not found"
+        - echo "=== Checking for SVG files ==="
+        - find dist/ -name "*.svg" -type f
+        - echo "=== Full dist directory tree ==="
+        - tree dist/ || find dist/ -type f
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - amplify/functions/node_modules/**/*
+      - .yarn/cache/**/*
