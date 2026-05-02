@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { courseService } from '@/services/course';
+import type { SourceCitation } from '@/services/course';
+
+export interface PdfSidebarState {
+  open: boolean;
+  url: string;
+  fileName: string;
+  searchText: string | null;
+  page?: number;
+}
+
+interface UsePdfSidebarArgs {
+  effectiveCourseId: string | null;
+}
+
+export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
+  const [pdfSidebar, setPdfSidebar] = useState<PdfSidebarState | null>(null);
+  const pdfSidebarFileRef = useRef<string | null>(null);
+  const assetUrlCache = useRef<Record<string, { s3Path: string; presignedUrl: string }>>({});
+
+  useEffect(() => {
+    pdfSidebarFileRef.current = pdfSidebar?.fileName ?? null;
+  }, [pdfSidebar]);
+
+  const handleCitationClick = useCallback(async (citation: SourceCitation) => {
+    if (!effectiveCourseId) return;
+
+    const decodedFileName = decodeURIComponent(citation.fileName);
+    const searchText = citation.quote
+      ? citation.quote.replace(/…$/, '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+      : null;
+
+    if (pdfSidebarFileRef.current === decodedFileName) {
+      setPdfSidebar((prev) => (prev ? { ...prev, searchText, page: citation.pageNumber } : prev));
+      return;
+    }
+
+    try {
+      let cached = assetUrlCache.current[decodedFileName];
+      if (!cached) {
+        const asset = await courseService.getCourseAssetByName(effectiveCourseId, decodedFileName);
+        if (!asset) return;
+        const presignedUrl = await courseService.getPresignedAssetUrl(asset.url);
+        cached = { s3Path: asset.url, presignedUrl };
+        assetUrlCache.current[decodedFileName] = cached;
+      }
+      setPdfSidebar({
+        open: true,
+        url: cached.presignedUrl,
+        fileName: decodedFileName,
+        searchText,
+        page: citation.pageNumber,
+      });
+    } catch (err) {
+      console.error('[usePdfSidebar] Failed to load PDF for citation:', err);
+    }
+  }, [effectiveCourseId]);
+
+  const closePdfSidebar = useCallback(() => setPdfSidebar(null), []);
+
+  return { pdfSidebar, closePdfSidebar, handleCitationClick };
+}

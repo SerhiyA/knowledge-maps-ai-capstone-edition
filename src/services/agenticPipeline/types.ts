@@ -1,0 +1,49 @@
+export type SessionStatus = 'idle' | 'running' | 'waiting_for_input' | 'completed' | 'error';
+
+export interface SessionUpdate {
+  status: SessionStatus;
+  resultMapJson: string | null;
+  resultValidationJson: string | null;
+  vectorStoreId: string | null;
+  statusMessage: string | null;
+}
+
+export interface CreateSessionInput {
+  threadId: string;
+  userId: string;
+  courseId?: string;
+}
+
+export interface StartMapGenerationInput {
+  sessionId: string;
+  topic: string;
+  courseDescription?: string | null;
+  focusAreas?: string | null;
+  audienceInfo?: string | null;
+  courseId?: string | null;
+  assetPaths?: string[] | null;
+  parentConceptKey?: string | null;
+  compositeMapId?: string | null;
+}
+
+export interface ContinueMapGenerationInput {
+  sessionId: string;
+  userMessage: string;
+}
+
+export interface GenerateArticleInput {
+  courseId: string;
+  compositeMapId: string;
+  nodeId: string;
+  nodeConceptKey: string;
+  sessionId: string;
+  refinementInstructions?: string;
+}
+
+export interface GenerateAllArticlesInput {
+  courseId: string;
+  compositeMapId: string;
+  mapId: string;
+  sessionId: string;
+  mode: 'skip' | 'overwrite';
+}

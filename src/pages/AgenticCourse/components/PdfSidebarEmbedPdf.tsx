@@ -41,17 +41,12 @@ const PdfSidebarEmbedPdf = ({
       const searchPlugin = registry.getCapabilityProvider('search');
       if (!searchPlugin) return;
       const searchCap = (searchPlugin as any).provides?.() as SearchCapability | undefined;
-      console.log('SEARCH CAP', searchCap, 'text', text)
       if (!searchCap) return;
 
       if (text) {
         searchCap.startSearch();
-        console.log('SEARCH STARTED')
-
         const task = searchCap.searchAllPages(text);
-        console.log('BEFORE PROMISE')
         const results = await task.toPromise();
-        console.log(results, 'RESULTS')
 
         if (results?.results?.length > 0) {
           const firstResult = results.results[0];

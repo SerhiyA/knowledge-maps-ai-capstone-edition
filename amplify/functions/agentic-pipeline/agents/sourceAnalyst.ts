@@ -29,13 +29,16 @@ export async function sourceAnalystNode(
   });
 
   let sourceAnalysis: SourceAnalysis;
+  
   try {
     const parsed = parseLlmJson(response.output_text);
+    
     const keyConcepts = (parsed.keyConcepts || []).map((c: any) => ({
       concept: c.concept,
       subTopic: c.subTopic,
       atomicFacts: c.atomicFacts || [],
     }));
+    
     sourceAnalysis = {
       keyConcepts,
       suggestedStructure: parsed.suggestedStructure,

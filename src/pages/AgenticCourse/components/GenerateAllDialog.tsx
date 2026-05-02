@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { BookOpen, AlertTriangle } from 'lucide-react';
 import {
   Dialog,
@@ -38,25 +39,16 @@ const GenerateAllDialog = ({ open, onOpenChange, nodeCount, onConfirm }: Generat
         </DialogHeader>
 
         <div className="space-y-3 py-2">
-          <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-            <BookOpen className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-foreground">Skip existing</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Only generate articles for concepts that don't have one yet or previously failed.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-            <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-foreground">Overwrite all</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Regenerate all articles, including ones that already exist. Previous content will be replaced.
-              </p>
-            </div>
-          </div>
+          <ActionOption
+            icon={<BookOpen className="h-5 w-5 text-primary" />}
+            title="Skip existing"
+            description="Only generate articles for concepts that don't have one yet or previously failed."
+          />
+          <ActionOption
+            icon={<AlertTriangle className="h-5 w-5 text-yellow-600" />}
+            title="Overwrite all"
+            description="Regenerate all articles, including ones that already exist. Previous content will be replaced."
+          />
         </div>
 
         <DialogFooter className="gap-2">
@@ -83,5 +75,23 @@ const GenerateAllDialog = ({ open, onOpenChange, nodeCount, onConfirm }: Generat
     </Dialog>
   );
 };
+
+interface ActionOptionProps {
+  icon: ReactNode;
+  title: string;
+  description: string;
+}
+
+function ActionOption({ icon, title, description }: ActionOptionProps) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="mt-0.5 flex-shrink-0">{icon}</div>
+      <div className="flex-1">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+      </div>
+    </div>
+  );
+}
 
 export default GenerateAllDialog;

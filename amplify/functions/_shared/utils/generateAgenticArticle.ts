@@ -42,15 +42,9 @@ function buildArticlePrompt(
 
   const hasCitations = existingCitations.length > 0;
   const citationRequirement = hasCitations
-    ? `2. CITATION FOOTNOTES: You MUST include citation footnotes referencing the source material.
-   - Use inline superscript links: <sup><a href="#cite-N">[N]</a></sup>
-   - At the end of the article, include a sources section:
-     <section class="citations">
-       <h3>Sources</h3>
-       <ol>
-         <li id="cite-1">filename.pdf, p. 42 — "relevant quote..."</li>
-       </ol>
-     </section>`
+    ? `2. CITATION MARKERS: You MUST cite the source material with inline superscript links.
+   - Use only inline markers in the body: <sup><a href="#cite-N">[N]</a></sup>
+   - DO NOT emit a <section class="citations"> block, a <h3>Sources</h3> header, or any list of sources at the end of the article. The application renders the sources list separately from citation metadata; emitting them here causes duplicate display.`
     : `2. DO NOT include any citation markers, footnotes, or source references — no [1], [2], <sup>, or <section class="citations">. No source material is available for this concept.`;
 
   return `Generate a one-page educational article for the concept "${topic}" as valid HTML.
@@ -97,15 +91,9 @@ function buildRefinementPrompt(
 
   const hasCitations = existingCitations.length > 0;
   const citationRequirement = hasCitations
-    ? `4. CITATION FOOTNOTES: Include citation footnotes referencing the source material.
-   - Use inline superscript links: <sup><a href="#cite-N">[N]</a></sup>
-   - At the end of the article, include a sources section:
-     <section class="citations">
-       <h3>Sources</h3>
-       <ol>
-         <li id="cite-1">filename.pdf, p. 42 — "relevant quote..."</li>
-       </ol>
-     </section>`
+    ? `4. CITATION MARKERS: Cite the source material with inline superscript links.
+   - Use only inline markers in the body: <sup><a href="#cite-N">[N]</a></sup>
+   - DO NOT emit a <section class="citations"> block, a <h3>Sources</h3> header, or any list of sources at the end of the article. The application renders the sources list separately from citation metadata; emitting them here causes duplicate display.`
     : `4. DO NOT include any citation markers, footnotes, or source references — no [1], [2], <sup>, or <section class="citations">. No source material is available for this concept.`;
 
   return `You are refining an existing educational article based on user feedback.

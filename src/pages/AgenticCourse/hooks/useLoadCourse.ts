@@ -1,76 +1,62 @@
-import { useState, useEffect } from 'react';
-import { generateClient } from 'aws-amplify/data';
-import type { Schema } from '../../../../amplify/data/resource';
-import { fetchAllPaginatedData } from '@/utils/fetchAllPaginatedData';
+import { useCallback, useEffect, useState } from 'react';
+import { courseService } from '@/services/course';
+import type { LoadedMapNode, LoadedMapEdge } from '@/services/course';
 
-const client = generateClient<Schema>();
-
-interface LoadedNode {
-  id: string;
-  conceptKey: string;
-  label: string;
-  description: string;
-  articleStatus: string;
-  childMapStatus: string;
-  mapId: string;
-  compositeMapId: string;
-}
-
-interface LoadedEdge {
-  id: string;
-  from: string;
-  to: string;
-  label: string;
-}
-
-interface LoadedCourse {
+export interface LoadedCourse {
   courseId: string;
   courseName: string;
   compositeMapId: string;
   mapId: string;
   rootMapConceptKey: string;
   vectorStoreId: string | null;
-  nodes: LoadedNode[];
-  edges: LoadedEdge[];
+  nodes: LoadedMapNode[];
+  edges: LoadedMapEdge[];
   parentNodeLabels?: string[];
 }
 
-export function useLoadCourse(courseId: string | undefined, conceptKey?: string) {
+interface UseLoadCourseResult {
+  course: LoadedCourse | null;
+  isLoading: boolean;
+  error: string | null;
+  mapNotFound: boolean;
+  refresh: () => void;
+}
+
+export function useLoadCourse(courseId: string | undefined, conceptKey?: string): UseLoadCourseResult {
   const [course, setCourse] = useState<LoadedCourse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mapNotFound, setMapNotFound] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
     if (!courseId) return;
 
     let cancelled = false;
-    let nodeSub: any = null;
+    let unsubscribe: (() => void) | null = null;
     setIsLoading(true);
     setError(null);
     setMapNotFound(false);
 
     (async () => {
       try {
-        // 1. Fetch course
-        const { data: courseData } = await client.models.Course.get({ id: courseId });
+        const courseData = await courseService.getCourse(courseId);
         if (!courseData || cancelled) return;
+        const courseName = (courseData as any).name as string;
+        const vectorStoreId = (courseData as any).vectorStoreId ?? null;
 
-        // 2. Fetch first composite map
-        const compositeMaps = await fetchAllPaginatedData(
-          client, 'CompositeMap',
-          { filter: { courseId: { eq: courseId } } },
-        );
+        const compositeMaps = await courseService.listCompositeMapsForCourse(courseId);
         if (compositeMaps.length === 0) {
-          // Course exists but no map yet (pipeline still running)
           if (!cancelled) {
             setCourse({
               courseId,
-              courseName: (courseData as any).name,
+              courseName,
               compositeMapId: '',
               mapId: '',
               rootMapConceptKey: '',
-              vectorStoreId: (courseData as any).vectorStoreId || null,
+              vectorStoreId,
               nodes: [],
               edges: [],
             });
@@ -79,111 +65,51 @@ export function useLoadCourse(courseId: string | undefined, conceptKey?: string)
           return;
         }
         const compositeMap = compositeMaps[0] as any;
-
-        // 3. Fetch the target map (root or child by conceptKey)
         const targetConceptKey = conceptKey || compositeMap.rootMapConceptKey;
-        const maps = await fetchAllPaginatedData(client, 'Map', {
-          filter: {
-            and: [
-              { compositeMapId: { eq: compositeMap.id } },
-              { conceptKey: { eq: targetConceptKey } },
-            ],
-          },
-          selectionSet: ['nodes.*', 'edges.*', 'id', 'conceptKey', 'compositeMapId', 'status'],
-        });
-        if (maps.length === 0) {
-          if (conceptKey) {
-            // Child map doesn't exist yet — load root map nodes for parent context
-            let parentNodeLabels: string[] = [];
-            const rootMaps = await fetchAllPaginatedData(client, 'Map', {
-              filter: {
-                and: [
-                  { compositeMapId: { eq: compositeMap.id } },
-                  { conceptKey: { eq: compositeMap.rootMapConceptKey } },
-                ],
-              },
-              selectionSet: ['nodes.*', 'id'],
-            });
-            if (rootMaps.length > 0) {
-              parentNodeLabels = ((rootMaps[0] as any).nodes || []).map((n: any) => n.label);
-            }
 
-            if (!cancelled) {
-              setMapNotFound(true);
-              setCourse({
-                courseId,
-                courseName: (courseData as any).name,
-                compositeMapId: compositeMap.id,
-                mapId: '',
-                rootMapConceptKey: compositeMap.rootMapConceptKey,
-                vectorStoreId: (courseData as any).vectorStoreId || null,
-                nodes: [],
-                edges: [],
-                parentNodeLabels,
-              });
-            }
-            return;
+        const map = await courseService.getMapByConcept(compositeMap.id, targetConceptKey);
+        if (!map) {
+          if (!conceptKey) throw new Error('No root map found');
+          // Child map hasn't been generated yet — load root node labels for context.
+          const parentNodeLabels = await courseService.getRootNodeLabels(
+            compositeMap.id,
+            compositeMap.rootMapConceptKey,
+          );
+          if (!cancelled) {
+            setMapNotFound(true);
+            setCourse({
+              courseId,
+              courseName,
+              compositeMapId: compositeMap.id,
+              mapId: '',
+              rootMapConceptKey: compositeMap.rootMapConceptKey,
+              vectorStoreId,
+              nodes: [],
+              edges: [],
+              parentNodeLabels,
+            });
           }
-          throw new Error('No root map found');
+          return;
         }
-        const map = maps[0] as any;
 
         if (cancelled) return;
 
         setCourse({
           courseId,
-          courseName: (courseData as any).name,
+          courseName,
           compositeMapId: compositeMap.id,
-          mapId: map.id,
+          mapId: map.mapId,
           rootMapConceptKey: compositeMap.rootMapConceptKey,
-          vectorStoreId: (courseData as any).vectorStoreId || null,
-          nodes: (map.nodes || []).map((n: any) => ({
-            id: n.id,
-            conceptKey: n.conceptKey,
-            label: n.label,
-            description: n.description || '',
-            articleStatus: n.articleStatus || 'EMPTY',
-            childMapStatus: n.childMapStatus || 'EMPTY',
-            mapId: n.mapId,
-            compositeMapId: n.compositeMapId,
-          })),
-          edges: (map.edges || []).map((e: any) => ({
-            id: e.id,
-            from: e.from,
-            to: e.to,
-            label: e.label,
-          })),
+          vectorStoreId,
+          nodes: map.nodes,
+          edges: map.edges,
         });
 
-        // Subscribe to node status changes for real-time updates
-        nodeSub = (client.models.Node as any).observeQuery({
-          filter: {
-            and: [
-              { compositeMapId: { eq: compositeMap.id } },
-              { mapId: { eq: map.id } },
-            ],
-          },
-        }).subscribe({
-          next: ({ items }: any) => {
-            if (cancelled || !items) return;
-            setCourse((prev) => {
-              if (!prev) return prev;
-              return {
-                ...prev,
-                nodes: items.map((n: any) => ({
-                  id: n.id,
-                  conceptKey: n.conceptKey,
-                  label: n.label,
-                  description: n.description || '',
-                  articleStatus: n.articleStatus || 'EMPTY',
-                  childMapStatus: n.childMapStatus || 'EMPTY',
-                  mapId: n.mapId,
-                  compositeMapId: n.compositeMapId,
-                })),
-              };
-            });
-          },
+        const sub = courseService.observeMapNodes(compositeMap.id, map.mapId, (nodes) => {
+          if (cancelled) return;
+          setCourse((prev) => (prev ? { ...prev, nodes } : prev));
         });
+        unsubscribe = sub.unsubscribe;
       } catch (err: any) {
         if (!cancelled) setError(err.message || 'Failed to load course');
       } finally {
@@ -193,9 +119,9 @@ export function useLoadCourse(courseId: string | undefined, conceptKey?: string)
 
     return () => {
       cancelled = true;
-      nodeSub?.unsubscribe();
+      unsubscribe?.();
     };
-  }, [courseId, conceptKey]);
+  }, [courseId, conceptKey, refreshKey]);
 
-  return { course, isLoading, error, mapNotFound };
+  return { course, isLoading, error, mapNotFound, refresh };
 }
