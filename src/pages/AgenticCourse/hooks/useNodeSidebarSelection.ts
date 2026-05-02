@@ -1,10 +1,5 @@
 import { useCallback, useState } from 'react';
-
-export interface SelectedNode {
-  id: number;
-  label: string;
-  description: string;
-}
+import type { SelectedNode } from '../types';
 
 export function useNodeSidebarSelection() {
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);

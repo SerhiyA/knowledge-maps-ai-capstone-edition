@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { courseService } from '@/services/course';
 import type { SourceCitation } from '@/services/course';
 
-export interface PdfSidebarState {
+interface PdfSidebarState {
   open: boolean;
   url: string;
   fileName: string;
   searchText: string | null;
   page?: number;
+}
+
+export interface PdfSidebarProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  pdfUrl: string;
+  fileName: string;
+  searchText: string | null;
+  initialPage?: number;
 }
 
 interface UsePdfSidebarArgs {
@@ -59,5 +68,17 @@ export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
 
   const closePdfSidebar = useCallback(() => setPdfSidebar(null), []);
 
-  return { pdfSidebar, closePdfSidebar, handleCitationClick };
+  const pdfSidebarProps = useMemo<PdfSidebarProps | null>(() => {
+    if (!pdfSidebar) return null;
+    return {
+      open: pdfSidebar.open,
+      onOpenChange: (open) => { if (!open) closePdfSidebar(); },
+      pdfUrl: pdfSidebar.url,
+      fileName: pdfSidebar.fileName,
+      searchText: pdfSidebar.searchText,
+      initialPage: pdfSidebar.page,
+    };
+  }, [pdfSidebar, closePdfSidebar]);
+
+  return { pdfSidebarProps, handleCitationClick };
 }

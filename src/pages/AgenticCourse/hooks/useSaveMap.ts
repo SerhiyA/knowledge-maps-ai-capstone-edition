@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { courseService } from '@/services/course';
+import type { MapData } from '../components/mapFlowLayout';
 import type { useAgenticPipeline } from './useAgenticPipeline';
 import type { useLoadCourse } from './useLoadCourse';
 
@@ -29,25 +30,19 @@ export function useSaveMap({
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const isChildMapSave =
-    !!loadedCourse.course?.compositeMapId && !!conceptKey && loadedCourse.mapNotFound;
+  const isChildMapSave = loadedCourse.state.status === 'child-map-missing' && !!conceptKey;
 
-  const handleSaveMap = useCallback(async (mapJson: string) => {
-    if (!mapJson) return;
-    let parsed: { nodes: any[]; edges: any[] } | null = null;
-    try { parsed = JSON.parse(mapJson); } catch { /* ignore */ }
-    if (!parsed) return;
-
+  const handleSaveMap = useCallback(async (map: MapData) => {
     setIsSaving(true);
     setSaveError(null);
 
     try {
-      if (loadedCourse.course?.compositeMapId && conceptKey && loadedCourse.mapNotFound) {
+      if (loadedCourse.state.status === 'child-map-missing' && conceptKey) {
         await courseService.saveChildMap({
-          compositeMapId: loadedCourse.course.compositeMapId,
+          compositeMapId: loadedCourse.state.compositeMapId,
           parentNodeConceptKey: conceptKey,
-          nodes: parsed.nodes,
-          edges: parsed.edges,
+          nodes: map.nodes,
+          edges: map.edges,
         });
         loadedCourse.refresh();
       } else {
@@ -55,8 +50,8 @@ export function useSaveMap({
         if (!effectiveCourseId) throw new Error('Course id missing');
         await courseService.saveRootMap({
           courseId: effectiveCourseId,
-          nodes: parsed.nodes,
-          edges: parsed.edges,
+          nodes: map.nodes,
+          edges: map.edges,
           sessionId: pipeline.sessionId,
           assetPaths: uploadedAssetPaths,
         });
@@ -68,8 +63,7 @@ export function useSaveMap({
       setIsSaving(false);
     }
   }, [
-    loadedCourse.course,
-    loadedCourse.mapNotFound,
+    loadedCourse.state,
     loadedCourse.refresh,
     conceptKey,
     courseId,

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import MapFlowRenderer from './MapFlowRenderer';
 import GenerateAllDialog from './GenerateAllDialog';
 import { VerdictBadge, type MapValidation } from './VerdictBadge';
-import type { MapNode, MapEdge, NodeStatuses } from './mapFlowLayout';
+import type { MapData, MapNode, NodeStatuses } from './mapFlowLayout';
 
 export type GenerateMode = 'skip' | 'overwrite';
 
@@ -21,7 +21,7 @@ export interface MapCanvasGenerateAllProps {
 }
 
 interface MapCanvasProps {
-  mapJson: string | null;
+  map: MapData | null;
   validation: MapValidation | null;
   nodeStatuses?: NodeStatuses;
   onNodeClick?: (node: MapNode) => void;
@@ -30,7 +30,7 @@ interface MapCanvasProps {
 }
 
 const MapCanvas = ({
-  mapJson,
+  map,
   validation,
   nodeStatuses,
   onNodeClick,
@@ -39,7 +39,7 @@ const MapCanvas = ({
 }: MapCanvasProps) => {
   const [generateAllOpen, setGenerateAllOpen] = useState(false);
 
-  if (!mapJson) {
+  if (!map) {
     return (
       <div className="flex h-full w-full min-w-0 items-center justify-center bg-white">
         <p className="text-muted-foreground text-lg">Map will be displayed here</p>
@@ -47,10 +47,7 @@ const MapCanvas = ({
     );
   }
 
-  let map: { nodes: MapNode[]; edges: MapEdge[] } | null = null;
-  try { map = JSON.parse(mapJson); } catch { /* invalid JSON — render empty */ }
-
-  const hasNodes = !!(map && map.nodes.length > 0);
+  const hasNodes = map.nodes.length > 0;
   const showHeader = !!validation || hasNodes;
   const showActions = (generateAll && hasNodes) || !!save;
 
@@ -63,54 +60,69 @@ const MapCanvas = ({
           {showActions && (
             <div className="ml-auto flex items-center gap-2">
               {generateAll && hasNodes && (
-                <Button
+                <GenerateAllButton
+                  isBatchRunning={generateAll.isBatchRunning}
                   onClick={() => setGenerateAllOpen(true)}
-                  disabled={generateAll.isBatchRunning}
-                  className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
-                >
-                  {generateAll.isBatchRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  {generateAll.isBatchRunning ? 'Generating...' : 'Generate All Articles'}
-                </Button>
+                />
               )}
-
-              {save && (
-                <Button
-                  onClick={save.onSave}
-                  disabled={save.isSaving}
-                  className="gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
-                >
-                  {save.isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  {save.isSaving ? 'Saving...' : save.label}
-                </Button>
-              )}
-
+              {save && <SaveButton {...save} />}
               {save?.error && <span className="text-xs text-destructive ml-2">{save.error}</span>}
             </div>
           )}
         </div>
       )}
 
-      {map && (
-        <div className="min-h-0 min-w-0 flex-1">
-          <MapFlowRenderer
-            nodes={map.nodes}
-            edges={map.edges}
-            onNodeClick={onNodeClick}
-            nodeStatuses={nodeStatuses}
-          />
-        </div>
-      )}
+      <div className="min-h-0 min-w-0 flex-1">
+        <MapFlowRenderer
+          nodes={map.nodes}
+          edges={map.edges}
+          onNodeClick={onNodeClick}
+          nodeStatuses={nodeStatuses}
+        />
+      </div>
 
       {hasNodes && generateAll && (
         <GenerateAllDialog
           open={generateAllOpen}
           onOpenChange={setGenerateAllOpen}
-          nodeCount={map!.nodes.length}
+          nodeCount={map.nodes.length}
           onConfirm={(mode) => generateAll.onGenerateAll(mode)}
         />
       )}
     </div>
   );
 };
+
+function GenerateAllButton({
+  isBatchRunning,
+  onClick,
+}: {
+  isBatchRunning: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      onClick={onClick}
+      disabled={isBatchRunning}
+      className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50"
+    >
+      {isBatchRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+      {isBatchRunning ? 'Generating...' : 'Generate All Articles'}
+    </Button>
+  );
+}
+
+function SaveButton({ label, isSaving, onSave }: MapCanvasSaveProps) {
+  return (
+    <Button
+      onClick={onSave}
+      disabled={isSaving}
+      className="gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90"
+    >
+      {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+      {isSaving ? 'Saving...' : label}
+    </Button>
+  );
+}
 
 export default MapCanvas;

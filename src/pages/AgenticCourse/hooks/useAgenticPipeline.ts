@@ -42,13 +42,37 @@ function buildLocalMessage(
   } as TAgenticMessage;
 }
 
-export interface StartPipelineOptions {
+interface StartPipelineOptions {
   topic: string;
   courseDescription?: string;
   focusAreas?: string;
   audienceInfo?: string;
   courseId: string;
   assetPaths?: string[];
+  parentConceptKey?: string;
+  compositeMapId?: string;
+}
+
+export interface StartNewCourseInput {
+  courseId: string;
+  topic: string;
+  courseDescription: string;
+  focusAreas: string;
+  audienceInfo: string;
+  assetPaths?: string[];
+}
+
+export interface StartChildMapInput {
+  courseId: string;
+  topic: string;
+  courseDescription: string;
+  parentConceptKey: string;
+  compositeMapId: string;
+}
+
+export interface StartFreeFormChatInput {
+  courseId: string;
+  topic: string;
   parentConceptKey?: string;
   compositeMapId?: string;
 }
@@ -91,7 +115,7 @@ export function useAgenticPipeline() {
     });
   }, []);
 
-  const startPipeline = useCallback(async (opts: StartPipelineOptions) => {
+  const startPipelineRaw = useCallback(async (opts: StartPipelineOptions) => {
     setState((prev) => ({
       ...prev,
       status: 'running',
@@ -194,12 +218,38 @@ export function useAgenticPipeline() {
     };
   }, []);
 
+  const startNewCourse = useCallback((input: StartNewCourseInput) => startPipelineRaw({
+    courseId: input.courseId,
+    topic: input.topic,
+    courseDescription: input.courseDescription,
+    focusAreas: input.focusAreas,
+    audienceInfo: input.audienceInfo,
+    assetPaths: input.assetPaths,
+  }), [startPipelineRaw]);
+
+  const startChildMap = useCallback((input: StartChildMapInput) => startPipelineRaw({
+    courseId: input.courseId,
+    topic: input.topic,
+    courseDescription: input.courseDescription,
+    parentConceptKey: input.parentConceptKey,
+    compositeMapId: input.compositeMapId,
+  }), [startPipelineRaw]);
+
+  const startFreeFormChat = useCallback((input: StartFreeFormChatInput) => startPipelineRaw({
+    courseId: input.courseId,
+    topic: input.topic,
+    parentConceptKey: input.parentConceptKey,
+    compositeMapId: input.compositeMapId,
+  }), [startPipelineRaw]);
+
   return {
     ...state,
     attachedFiles,
     attachFile,
     removeFile,
-    startPipeline,
+    startNewCourse,
+    startChildMap,
+    startFreeFormChat,
     continuePipeline,
     addLocalMessage,
     attachToSession,

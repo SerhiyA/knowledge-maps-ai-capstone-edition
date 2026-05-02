@@ -18,6 +18,7 @@ export class AgenticPipelineService {
 
   async createSession(input: CreateSessionInput): Promise<string> {
     const now = new Date().toISOString();
+    
     const { data } = await this.client.models.AgenticSession.create({
       threadId: input.threadId,
       status: 'RUNNING',
@@ -26,8 +27,11 @@ export class AgenticPipelineService {
       createdAt: now,
       updatedAt: now,
     } as any);
+    
     const sessionId = (data as any)?.id;
+    
     if (!sessionId) throw new Error('Failed to create agentic session');
+    
     return sessionId;
   }
 
@@ -35,6 +39,7 @@ export class AgenticPipelineService {
     sessionId: string,
     onUpdate: (update: SessionUpdate) => void,
   ): { unsubscribe: () => void } {
+
     const sub = (this.client.models.AgenticSession as any)
       .onUpdate({ filter: { id: { eq: sessionId } } })
       .subscribe({
@@ -51,6 +56,7 @@ export class AgenticPipelineService {
           console.error('AgenticPipelineService session subscription error:', err);
         },
       });
+
     return { unsubscribe: () => sub.unsubscribe() };
   }
 
@@ -58,6 +64,7 @@ export class AgenticPipelineService {
     sessionId: string,
     onMessage: (message: TAgenticMessage) => void,
   ): { unsubscribe: () => void } {
+
     const sub = (this.client.models.AgenticMessage as any)
       .onCreate({ filter: { sessionId: { eq: sessionId } } })
       .subscribe({
@@ -66,7 +73,8 @@ export class AgenticPipelineService {
           console.error('AgenticPipelineService message subscription error:', err);
         },
       });
-    return { unsubscribe: () => sub.unsubscribe() };
+
+      return { unsubscribe: () => sub.unsubscribe() };
   }
 
   async startMapGeneration(input: StartMapGenerationInput) {

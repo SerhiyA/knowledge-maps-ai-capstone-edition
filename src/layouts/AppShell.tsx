@@ -1,7 +1,7 @@
-import { signOut } from 'aws-amplify/auth';
 import { BookOpen, LayoutDashboard, LogOut, Sparkles } from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { authService } from '@/services/auth';
 import { cn } from '@/lib/utils';
 
 function navClass({ isActive }: { isActive: boolean }) {
@@ -15,7 +15,7 @@ export default function AppShell() {
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
-    await signOut();
+    await authService.signOut();
     navigate('/signin');
   };
 

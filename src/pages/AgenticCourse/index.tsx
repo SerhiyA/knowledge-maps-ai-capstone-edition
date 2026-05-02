@@ -25,14 +25,7 @@ const AgenticCoursePage = () => {
 
       {ws.pdfSidebar && (
         <div className="hidden lg:block">
-          <PdfSidebar
-            open={ws.pdfSidebar.open}
-            onOpenChange={(open) => { if (!open) ws.closePdfSidebar(); }}
-            pdfUrl={ws.pdfSidebar.url}
-            fileName={ws.pdfSidebar.fileName}
-            searchText={ws.pdfSidebar.searchText}
-            initialPage={ws.pdfSidebar.page}
-          />
+          <PdfSidebar {...ws.pdfSidebar} />
         </div>
       )}
 

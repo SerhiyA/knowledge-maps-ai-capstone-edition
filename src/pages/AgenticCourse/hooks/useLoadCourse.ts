@@ -2,43 +2,54 @@ import { useCallback, useEffect, useState } from 'react';
 import { courseService } from '@/services/course';
 import type { LoadedMapNode, LoadedMapEdge } from '@/services/course';
 
-export interface LoadedCourse {
+export interface CourseHeader {
   courseId: string;
   courseName: string;
+  vectorStoreId: string | null;
+}
+
+export interface LoadedCourse extends CourseHeader {
   compositeMapId: string;
   mapId: string;
   rootMapConceptKey: string;
-  vectorStoreId: string | null;
   nodes: LoadedMapNode[];
   edges: LoadedMapEdge[];
-  parentNodeLabels?: string[];
 }
 
+export type LoadCourseState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'error'; error: string }
+  | { status: 'no-composite-map'; header: CourseHeader }
+  | {
+      status: 'child-map-missing';
+      header: CourseHeader;
+      compositeMapId: string;
+      rootMapConceptKey: string;
+      parentNodeLabels: string[];
+    }
+  | { status: 'loaded'; course: LoadedCourse };
+
 interface UseLoadCourseResult {
-  course: LoadedCourse | null;
-  isLoading: boolean;
-  error: string | null;
-  mapNotFound: boolean;
+  state: LoadCourseState;
   refresh: () => void;
 }
 
 export function useLoadCourse(courseId: string | undefined, conceptKey?: string): UseLoadCourseResult {
-  const [course, setCourse] = useState<LoadedCourse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [mapNotFound, setMapNotFound] = useState(false);
+  const [state, setState] = useState<LoadCourseState>({ status: 'idle' });
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
-    if (!courseId) return;
+    if (!courseId) {
+      setState({ status: 'idle' });
+      return;
+    }
 
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
-    setIsLoading(true);
-    setError(null);
-    setMapNotFound(false);
+    setState({ status: 'loading' });
 
     (async () => {
       try {
@@ -46,22 +57,12 @@ export function useLoadCourse(courseId: string | undefined, conceptKey?: string)
         if (!courseData || cancelled) return;
         const courseName = (courseData as any).name as string;
         const vectorStoreId = (courseData as any).vectorStoreId ?? null;
+        const header: CourseHeader = { courseId, courseName, vectorStoreId };
 
         const compositeMaps = await courseService.listCompositeMapsForCourse(courseId);
         if (compositeMaps.length === 0) {
-          if (!cancelled) {
-            setCourse({
-              courseId,
-              courseName,
-              compositeMapId: '',
-              mapId: '',
-              rootMapConceptKey: '',
-              vectorStoreId,
-              nodes: [],
-              edges: [],
-            });
-            setMapNotFound(true);
-          }
+          if (cancelled) return;
+          setState({ status: 'no-composite-map', header });
           return;
         }
         const compositeMap = compositeMaps[0] as any;
@@ -75,45 +76,36 @@ export function useLoadCourse(courseId: string | undefined, conceptKey?: string)
             compositeMap.id,
             compositeMap.rootMapConceptKey,
           );
-          if (!cancelled) {
-            setMapNotFound(true);
-            setCourse({
-              courseId,
-              courseName,
-              compositeMapId: compositeMap.id,
-              mapId: '',
-              rootMapConceptKey: compositeMap.rootMapConceptKey,
-              vectorStoreId,
-              nodes: [],
-              edges: [],
-              parentNodeLabels,
-            });
-          }
+          if (cancelled) return;
+          setState({
+            status: 'child-map-missing',
+            header,
+            compositeMapId: compositeMap.id,
+            rootMapConceptKey: compositeMap.rootMapConceptKey,
+            parentNodeLabels,
+          });
           return;
         }
 
         if (cancelled) return;
 
-        setCourse({
-          courseId,
-          courseName,
+        const loadedCourse: LoadedCourse = {
+          ...header,
           compositeMapId: compositeMap.id,
           mapId: map.mapId,
           rootMapConceptKey: compositeMap.rootMapConceptKey,
-          vectorStoreId,
           nodes: map.nodes,
           edges: map.edges,
-        });
+        };
+        setState({ status: 'loaded', course: loadedCourse });
 
         const sub = courseService.observeMapNodes(compositeMap.id, map.mapId, (nodes) => {
           if (cancelled) return;
-          setCourse((prev) => (prev ? { ...prev, nodes } : prev));
+          setState((prev) => (prev.status === 'loaded' ? { ...prev, course: { ...prev.course, nodes } } : prev));
         });
         unsubscribe = sub.unsubscribe;
       } catch (err: any) {
-        if (!cancelled) setError(err.message || 'Failed to load course');
-      } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setState({ status: 'error', error: err.message || 'Failed to load course' });
       }
     })();
 
@@ -123,5 +115,5 @@ export function useLoadCourse(courseId: string | undefined, conceptKey?: string)
     };
   }, [courseId, conceptKey, refreshKey]);
 
-  return { course, isLoading, error, mapNotFound, refresh };
+  return { state, refresh };
 }

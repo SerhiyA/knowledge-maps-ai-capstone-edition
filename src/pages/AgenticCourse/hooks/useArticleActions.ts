@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { agenticPipelineService } from '@/services/agenticPipeline';
+import type { SelectedNode } from '../types';
 import type { useAgenticPipeline } from './useAgenticPipeline';
 import type { useLoadCourse } from './useLoadCourse';
 
@@ -10,12 +11,6 @@ interface PendingArticleRefinement {
   nodeId: string;
   nodeConceptKey: string;
   nodeLabel: string;
-}
-
-interface SelectedNode {
-  id: number;
-  label: string;
-  description: string;
 }
 
 interface UseArticleActionsArgs {
@@ -37,6 +32,8 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
     }
   }, [pipeline.messages, isBatchRunning]);
 
+  const loadedCourseId = loadedCourse.state.status === 'loaded' ? loadedCourse.state.course.courseId : undefined;
+
   const getOrCreateSessionId = useCallback(async (): Promise<string> => {
     if (pipeline.sessionId) return pipeline.sessionId;
     if (articleSessionRef.current) return articleSessionRef.current;
@@ -44,20 +41,20 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
     const sessionId = await agenticPipelineService.createSession({
       threadId: `article_${Date.now()}`,
       userId: 'local',
-      courseId: loadedCourse.course?.courseId,
+      courseId: loadedCourseId,
     });
     articleSessionRef.current = sessionId;
     pipeline.attachToSession(sessionId);
     return sessionId;
-  }, [pipeline.sessionId, pipeline.attachToSession, loadedCourse.course?.courseId]);
+  }, [pipeline.sessionId, pipeline.attachToSession, loadedCourseId]);
 
   const handleGenerateArticle = useCallback(async (node: SelectedNode) => {
     pipeline.addLocalMessage('user', `Generate Article for "${node.label}"`);
-    const courseData = loadedCourse.course;
-    if (!courseData) {
+    if (loadedCourse.state.status !== 'loaded') {
       pipeline.addLocalMessage('assistant', 'Please save the course first before generating articles.', 'ArticleGenerator');
       return;
     }
+    const courseData = loadedCourse.state.course;
     const dbNode = courseData.nodes.find((n) => n.label === node.label);
     if (!dbNode) {
       pipeline.addLocalMessage('system', `Node "${node.label}" not found in course data.`, 'ArticleGenerator');
@@ -81,14 +78,14 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
     } catch (err: any) {
       pipeline.addLocalMessage('system', `Failed to start article generation: ${err.message || 'Unknown error'}`, 'ArticleGenerator');
     }
-  }, [loadedCourse.course, pipeline, getOrCreateSessionId]);
+  }, [loadedCourse.state, pipeline, getOrCreateSessionId]);
 
   const handleGenerateAll = useCallback(async (mode: 'skip' | 'overwrite') => {
-    const courseData = loadedCourse.course;
-    if (!courseData || !courseData.mapId) {
+    if (loadedCourse.state.status !== 'loaded') {
       pipeline.addLocalMessage('system', 'Course data not available. Please save the course first.', 'BatchArticleGenerator');
       return;
     }
+    const courseData = loadedCourse.state.course;
 
     setIsBatchRunning(true);
     pipeline.addLocalMessage('user', mode === 'skip' ? 'Generate articles for empty nodes' : 'Regenerate all articles');
@@ -108,17 +105,18 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
       pipeline.addLocalMessage('system', `Failed to start batch generation: ${err.message || 'Unknown error'}`, 'BatchArticleGenerator');
       setIsBatchRunning(false);
     }
-  }, [loadedCourse.course, pipeline, getOrCreateSessionId]);
+  }, [loadedCourse.state, pipeline, getOrCreateSessionId]);
 
   const tryArticleRefinement = useCallback(async (message: string): Promise<boolean> => {
-    if (!pendingArticleRefinement || !loadedCourse.course) return false;
+    if (!pendingArticleRefinement || loadedCourse.state.status !== 'loaded') return false;
+    const courseData = loadedCourse.state.course;
 
     pipeline.addLocalMessage('user', message);
     try {
       const sessionId = await getOrCreateSessionId();
       await agenticPipelineService.generateArticle({
-        courseId: loadedCourse.course.courseId,
-        compositeMapId: loadedCourse.course.compositeMapId,
+        courseId: courseData.courseId,
+        compositeMapId: courseData.compositeMapId,
         nodeId: pendingArticleRefinement.nodeId,
         nodeConceptKey: pendingArticleRefinement.nodeConceptKey,
         sessionId,
@@ -128,7 +126,7 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
       pipeline.addLocalMessage('system', `Failed to refine article: ${err.message || 'Unknown error'}`, 'ArticleGenerator');
     }
     return true;
-  }, [pendingArticleRefinement, loadedCourse.course, pipeline, getOrCreateSessionId]);
+  }, [pendingArticleRefinement, loadedCourse.state, pipeline, getOrCreateSessionId]);
 
   const resetArticleState = useCallback(() => {
     setPendingArticleRefinement(null);

@@ -1,15 +1,10 @@
 import { BookOpen, GitBranch, ArrowRight, Loader2 } from 'lucide-react';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import type { LoadedArticle, SourceCitation } from '@/services/course';
+import type { SourceCitation } from '@/services/course';
+import type { ArticleState, SelectedNode } from '../types';
 
-interface NodeData {
-  id: number;
-  label: string;
-  description: string;
-}
-
-function NodeSidebarHeader({ node }: { node: NodeData }) {
+function NodeSidebarHeader({ node }: { node: SelectedNode }) {
   return (
     <div className="border-b border-border px-6 py-5 pr-12">
       <h2 className="text-xl font-semibold text-foreground">{node.label}</h2>
@@ -20,32 +15,27 @@ function NodeSidebarHeader({ node }: { node: NodeData }) {
   );
 }
 
-function NodeSidebarBody({
-  article,
-  isLoading,
-  isGenerating,
-}: {
-  article: string | null;
-  isLoading: boolean;
-  isGenerating: boolean;
-}) {
+function NodeSidebarBody({ state }: { state: ArticleState }) {
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5">
-      {isLoading ? (
+      {state.status === 'loading' && (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
-      ) : isGenerating ? (
+      )}
+      {state.status === 'generating' && (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <Loader2 className="h-12 w-12 animate-spin text-primary/40 mb-4" />
           <p className="text-sm text-muted-foreground">Generating article...</p>
         </div>
-      ) : article ? (
+      )}
+      {state.status === 'ready' && (
         <div
           className="prose prose-sm max-w-none text-foreground"
-          dangerouslySetInnerHTML={{ __html: article }}
+          dangerouslySetInnerHTML={{ __html: state.article.content }}
         />
-      ) : (
+      )}
+      {state.status === 'empty' && (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <BookOpen className="h-12 w-12 text-muted-foreground/40 mb-4" />
           <p className="text-sm text-muted-foreground">No article has been generated for this concept yet.</p>
@@ -94,14 +84,14 @@ function NodeSidebarCitations({
 }
 
 interface NodeSidebarActionsProps {
-  node: NodeData;
+  node: SelectedNode;
   hasArticle: boolean;
   isGenerating: boolean;
   isRootNode: boolean;
   hasChildMap: boolean;
-  onGenerateArticle: (node: NodeData) => void;
-  onGenerateChildMap: (node: NodeData) => void;
-  onExploreChildMap: (node: NodeData) => void;
+  onGenerateArticle: (node: SelectedNode) => void;
+  onGenerateChildMap: (node: SelectedNode) => void;
+  onExploreChildMap: (node: SelectedNode) => void;
 }
 
 function NodeSidebarActions({
@@ -151,18 +141,17 @@ function NodeSidebarActions({
     </div>
   );
 }
+
 interface NodeSidebarProps {
-  node: NodeData | null;
+  node: SelectedNode | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  article: LoadedArticle | null;
-  isLoadingArticle: boolean;
-  isGeneratingArticle: boolean;
+  articleState: ArticleState;
   hasChildMap?: boolean;
   isRootNode?: boolean;
-  onGenerateArticle: (node: NodeData) => void;
-  onGenerateChildMap: (node: NodeData) => void;
-  onExploreChildMap: (node: NodeData) => void;
+  onGenerateArticle: (node: SelectedNode) => void;
+  onGenerateChildMap: (node: SelectedNode) => void;
+  onExploreChildMap: (node: SelectedNode) => void;
   onCitationClick?: (citation: SourceCitation) => void;
 }
 
@@ -170,9 +159,7 @@ const NodeSidebar = ({
   node,
   open,
   onOpenChange,
-  article,
-  isLoadingArticle,
-  isGeneratingArticle,
+  articleState,
   hasChildMap,
   isRootNode,
   onGenerateArticle,
@@ -182,22 +169,21 @@ const NodeSidebar = ({
 }: NodeSidebarProps) => {
   if (!node) return null;
 
-  const displayArticle = article?.content?.trim() ?? null;
-  const citations = article?.citations ?? [];
+  const citations = articleState.status === 'ready' ? articleState.article.citations : [];
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent side="left" modal={false}>
         <div className="flex h-full flex-col">
           <NodeSidebarHeader node={node} />
-          <NodeSidebarBody article={displayArticle} isLoading={isLoadingArticle} isGenerating={isGeneratingArticle} />
+          <NodeSidebarBody state={articleState} />
           {citations.length > 0 && (
             <NodeSidebarCitations citations={citations} onCitationClick={onCitationClick} />
           )}
           <NodeSidebarActions
             node={node}
-            hasArticle={!!displayArticle}
-            isGenerating={isGeneratingArticle}
+            hasArticle={articleState.status === 'ready'}
+            isGenerating={articleState.status === 'generating'}
             isRootNode={!!isRootNode}
             hasChildMap={!!hasChildMap}
             onGenerateArticle={onGenerateArticle}

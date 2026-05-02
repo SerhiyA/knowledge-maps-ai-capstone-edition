@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
 import type { MapValidation } from '../components/VerdictBadge';
+import { findRootNodeId, parsePipelineMap } from '../components/mapFlowLayout';
+import type { SelectedNode } from '../types';
+import { buildMapFromCourse } from './buildMapFromCourse';
 import { useAgenticPipeline } from './useAgenticPipeline';
 import { useLoadCourse } from './useLoadCourse';
 import { useCourseCreation } from './useCourseCreation';
@@ -15,12 +18,6 @@ import type { ChildMapRouteState } from './useChildMapPrepopulation';
 
 export type { ChildMapRouteState };
 
-interface SelectedNode {
-  id: number;
-  label: string;
-  description: string;
-}
-
 interface UseAgenticWorkspaceArgs {
   courseId?: string;
   conceptKey?: string;
@@ -31,6 +28,7 @@ interface UseAgenticWorkspaceArgs {
 export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate }: UseAgenticWorkspaceArgs) {
   const pipeline = useAgenticPipeline();
   const loadedCourse = useLoadCourse(courseId, conceptKey);
+  const loadState = loadedCourse.state;
 
   const creation = useCourseCreation({ courseId, conceptKey, pipeline });
   const sidebarSel = useNodeSidebarSelection();
@@ -63,6 +61,8 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     if (pipeline.status === 'completed' && pipeline.resultMapJson) setMobileTab('map');
   }, [pipeline.status, pipeline.resultMapJson]);
 
+  const loadedCourseCompositeMapId = loadState.status === 'loaded' ? loadState.course.compositeMapId : undefined;
+
   const handleSendMessage = useCallback(async (message: string) => {
     if (await articles.tryArticleRefinement(message)) return;
 
@@ -72,13 +72,13 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     }
 
     if (!effectiveCourseId) return;
-    pipeline.startPipeline({
-      topic: message,
+    pipeline.startFreeFormChat({
       courseId: effectiveCourseId,
+      topic: message,
       parentConceptKey: conceptKey || undefined,
-      compositeMapId: loadedCourse.course?.compositeMapId || undefined,
+      compositeMapId: loadedCourseCompositeMapId,
     });
-  }, [articles, pipeline, effectiveCourseId, conceptKey, loadedCourse.course?.compositeMapId]);
+  }, [articles, pipeline, effectiveCourseId, conceptKey, loadedCourseCompositeMapId]);
 
   const handleReset = useCallback(() => {
     pipeline.reset();
@@ -89,7 +89,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   const handleGenerateChildMap = useCallback((node: SelectedNode) => {
     sidebarSel.setSidebarOpen(false);
     const conceptKeyForNode = encodeURIComponent(nodeLabelToConceptKey(node.label));
-    if (courseId && loadedCourse.course) {
+    if (courseId && loadState.status === 'loaded') {
       navigate(`/agentic-course/course/${courseId}/${conceptKeyForNode}`);
     } else {
       const firstUserMessage = pipeline.messages.find((m) => m.role === 'user');
@@ -100,7 +100,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
         } satisfies ChildMapRouteState,
       });
     }
-  }, [navigate, courseId, loadedCourse.course, pipeline.messages, sidebarSel]);
+  }, [navigate, courseId, loadState, pipeline.messages, sidebarSel]);
 
   const handleExploreChildMap = useCallback((node: SelectedNode) => {
     sidebarSel.setSidebarOpen(false);
@@ -115,59 +115,37 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   // ─── Derived state ───────────────────────────────────────────────
 
   const nodeStatuses = useMemo(() => {
-    if (!loadedCourse.course) return undefined;
+    if (loadState.status !== 'loaded') return undefined;
     return Object.fromEntries(
-      loadedCourse.course.nodes.map((n) => [n.conceptKey, { articleStatus: n.articleStatus, childMapStatus: n.childMapStatus }]),
+      loadState.course.nodes.map((n) => [n.conceptKey, { articleStatus: n.articleStatus, childMapStatus: n.childMapStatus }]),
     );
-  }, [loadedCourse.course]);
+  }, [loadState]);
 
-  const mapJsonFromCourse = useMemo(() => {
-    if (!loadedCourse.course || loadedCourse.mapNotFound) return null;
-    return JSON.stringify({
-      nodes: loadedCourse.course.nodes.map((n, i) => ({
-        id: i + 1,
-        label: n.label,
-        description: n.description,
-      })),
-      edges: loadedCourse.course.edges
-        .map((e) => {
-          const fromIdx = loadedCourse.course!.nodes.findIndex((n) => n.conceptKey === e.from);
-          const toIdx = loadedCourse.course!.nodes.findIndex((n) => n.conceptKey === e.to);
-          if (fromIdx === -1 || toIdx === -1) return null;
-          return { from: fromIdx + 1, to: toIdx + 1, label: e.label };
-        })
-        .filter(Boolean),
-    });
-  }, [loadedCourse.course, loadedCourse.mapNotFound]);
+  const courseMap = useMemo(
+    () => (loadState.status === 'loaded' ? buildMapFromCourse(loadState.course) : null),
+    [loadState],
+  );
+  const pipelineMap = useMemo(() => parsePipelineMap(pipeline.resultMapJson), [pipeline.resultMapJson]);
+  const mapData = courseMap ?? pipelineMap;
 
-  const mapJson = mapJsonFromCourse ?? pipeline.resultMapJson;
   const validation: MapValidation | null = useMemo(() => {
     if (!pipeline.resultValidationJson) return null;
     try { return JSON.parse(pipeline.resultValidationJson); } catch { return null; }
   }, [pipeline.resultValidationJson]);
 
-  const isViewingExistingMap = !!loadedCourse.course && !loadedCourse.mapNotFound;
+  const isViewingExistingMap = loadState.status === 'loaded';
   const canSave = !isViewingExistingMap && (validation?.verdict === 'PASS' || validation?.verdict === 'PATCH');
-  const showGenerateAll = !!(loadedCourse.course?.compositeMapId && loadedCourse.course?.mapId && !loadedCourse.mapNotFound);
+  const showGenerateAll = loadState.status === 'loaded';
 
   const selectedDbNode = selectedArticle.selectedDbNode;
-  const rootNodeId = useMemo(() => {
-    if (!mapJson) return null;
-    try {
-      const parsed = JSON.parse(mapJson) as { nodes: { id: number }[]; edges: { to: number }[] };
-      if (!parsed.nodes?.length) return null;
-      const hasIncoming = new Set(parsed.edges?.map((e) => e.to) ?? []);
-      const root = parsed.nodes.find((n) => !hasIncoming.has(n.id));
-      return root?.id ?? parsed.nodes[0].id;
-    } catch { return null; }
-  }, [mapJson]);
+  const rootNodeId = useMemo(() => (mapData ? findRootNodeId(mapData) : null), [mapData]);
   const isRootNode = sidebarSel.selectedNode?.id === rootNodeId;
   const hasChildMap = selectedDbNode?.childMapStatus === 'READY';
 
   // ─── Prop bundles ────────────────────────────────────────────────
 
   const map = {
-    mapJson,
+    map: mapData,
     validation,
     nodeStatuses,
     onNodeClick: sidebarSel.handleNodeClick,
@@ -176,7 +154,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
           label: saveMap.isChildMapSave ? 'Save Child Map' : 'Save as Course',
           isSaving: saveMap.isSaving,
           error: saveMap.saveError,
-          onSave: () => mapJson && saveMap.handleSaveMap(mapJson),
+          onSave: () => mapData && saveMap.handleSaveMap(mapData),
         }
       : undefined,
     generateAll: showGenerateAll
@@ -210,9 +188,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     node: sidebarSel.selectedNode,
     open: sidebarSel.sidebarOpen,
     onOpenChange: sidebarSel.setSidebarOpen,
-    article: selectedArticle.article,
-    isLoadingArticle: selectedArticle.isLoading,
-    isGeneratingArticle: selectedArticle.isGenerating,
+    articleState: selectedArticle.articleState,
     hasChildMap,
     isRootNode,
     onGenerateArticle: articles.handleGenerateArticle,
@@ -226,11 +202,10 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     chat,
     modal,
     sidebar,
-    pdfSidebar: pdf.pdfSidebar,
-    closePdfSidebar: pdf.closePdfSidebar,
+    pdfSidebar: pdf.pdfSidebarProps,
     mobileTab,
     setMobileTab,
-    isCourseLoading: !!courseId && loadedCourse.isLoading,
-    courseError: courseId && loadedCourse.error && !loadedCourse.mapNotFound ? loadedCourse.error : null,
+    isCourseLoading: loadState.status === 'loading',
+    courseError: loadState.status === 'error' ? loadState.error : null,
   };
 }

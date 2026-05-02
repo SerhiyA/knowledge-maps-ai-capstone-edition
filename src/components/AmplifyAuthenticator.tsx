@@ -1,13 +1,9 @@
-import { Authenticator, ThemeProvider, type Theme, translations } from '@aws-amplify/ui-react';
-import { I18n } from 'aws-amplify/utils';
+import { Authenticator, ThemeProvider, type Theme } from '@aws-amplify/ui-react';
 
 interface AmplifyAuthenticatorProps {
   children?: React.ReactNode;
   initialState?: 'signIn' | 'signUp';
 }
-
-I18n.putVocabularies(translations);
-I18n.setLanguage('en');
 
 const theme: Theme = {
   name: 'shadcn-auth',

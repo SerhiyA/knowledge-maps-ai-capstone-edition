@@ -23,7 +23,32 @@ export interface MapEdge {
   label: string;
 }
 
+export interface MapData {
+  nodes: MapNode[];
+  edges: MapEdge[];
+}
+
 export type NodeStatuses = Record<string, { articleStatus?: string; childMapStatus?: string }>;
+
+/** Parse the JSON map string the agentic pipeline streams from the LLM. */
+export function parsePipelineMap(json: string | null): MapData | null {
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json);
+    if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) return null;
+    return parsed as MapData;
+  } catch {
+    return null;
+  }
+}
+
+/** Find the root node id (no incoming edges) for a parsed map. */
+export function findRootNodeId(map: MapData): number | null {
+  if (!map.nodes.length) return null;
+  const hasIncoming = new Set(map.edges.map((e) => e.to));
+  const root = map.nodes.find((n) => !hasIncoming.has(n.id));
+  return root?.id ?? map.nodes[0].id;
+}
 
 const NODE_WIDTH = 200;
 const NODE_HEIGHT = 60;

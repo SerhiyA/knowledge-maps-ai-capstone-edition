@@ -48,12 +48,13 @@ export function useChildMapPrepopulation({
   const hasPrePopulatedCourse = useRef(false);
   useEffect(() => {
     if (hasPrePopulatedCourse.current) return;
-    if (!courseId || !conceptKey || !loadedCourse.mapNotFound || !loadedCourse.course) return;
+    if (!courseId || !conceptKey || loadedCourse.state.status !== 'child-map-missing') return;
     hasPrePopulatedCourse.current = true;
 
+    const childMapState = loadedCourse.state;
     const conceptLabel = conceptKey.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    const courseName = loadedCourse.course.courseName;
-    const parentNodes = loadedCourse.course.parentNodeLabels || [];
+    const courseName = childMapState.header.courseName;
+    const parentNodes = childMapState.parentNodeLabels;
 
     pipeline.addLocalMessage(
       'system',
@@ -69,12 +70,12 @@ export function useChildMapPrepopulation({
     ].join(' ');
 
     const userMessage = `Generate a detailed child map for "${conceptLabel}". This should explore the sub-concepts in depth.`;
-    pipeline.startPipeline({
+    pipeline.startChildMap({
+      courseId,
       topic: userMessage,
       courseDescription,
-      courseId,
       parentConceptKey: conceptKey,
-      compositeMapId: loadedCourse.course.compositeMapId,
+      compositeMapId: childMapState.compositeMapId,
     });
-  }, [courseId, conceptKey, loadedCourse.mapNotFound, loadedCourse.course, pipeline.addLocalMessage, pipeline.startPipeline]);
+  }, [courseId, conceptKey, loadedCourse.state, pipeline.addLocalMessage, pipeline.startChildMap]);
 }

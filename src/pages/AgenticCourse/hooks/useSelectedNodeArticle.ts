@@ -1,7 +1,7 @@
-import type { LoadedMapNode, LoadedArticle } from '@/services/course';
+import type { LoadedMapNode } from '@/services/course';
+import type { ArticleState, SelectedNode } from '../types';
 import { useNodeArticle } from './useNodeArticle';
 import type { useLoadCourse } from './useLoadCourse';
-import type { SelectedNode } from './useNodeSidebarSelection';
 
 type LoadedCourseHook = ReturnType<typeof useLoadCourse>;
 
@@ -13,9 +13,7 @@ interface UseSelectedNodeArticleArgs {
 
 interface UseSelectedNodeArticleResult {
   selectedDbNode: LoadedMapNode | undefined;
-  article: LoadedArticle | null;
-  isLoading: boolean;
-  isGenerating: boolean;
+  articleState: ArticleState;
 }
 
 export function useSelectedNodeArticle({
@@ -23,13 +21,22 @@ export function useSelectedNodeArticle({
   selectedNode,
   sidebarOpen,
 }: UseSelectedNodeArticleArgs): UseSelectedNodeArticleResult {
-  const selectedDbNode = loadedCourse.course?.nodes.find((n) => n.label === selectedNode?.label);
+  const course = loadedCourse.state.status === 'loaded' ? loadedCourse.state.course : null;
+  const selectedDbNode = course?.nodes.find((n) => n.label === selectedNode?.label);
+
   const { article, isLoading } = useNodeArticle(
-    loadedCourse.course?.compositeMapId ?? null,
+    course?.compositeMapId ?? null,
     selectedDbNode?.conceptKey ?? null,
     selectedDbNode?.articleStatus,
     sidebarOpen,
   );
-  const isGenerating = selectedDbNode?.articleStatus === 'GENERATING';
-  return { selectedDbNode, article, isLoading, isGenerating };
+
+  const articleState: ArticleState = (() => {
+    if (isLoading) return { status: 'loading' };
+    if (selectedDbNode?.articleStatus === 'GENERATING') return { status: 'generating' };
+    if (article && article.content.trim()) return { status: 'ready', article };
+    return { status: 'empty' };
+  })();
+
+  return { selectedDbNode, articleState };
 }

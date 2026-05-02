@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { courseService } from '@/services/course';
-import { getCurrentUserId } from '@/utils/getCurrentUser.utils';
+import { authService } from '@/services/auth';
 import type { CourseBriefData } from '../components/CreateCourseModal';
 import type { useAgenticPipeline } from './useAgenticPipeline';
 
@@ -26,7 +26,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseC
   const handleCreateCourse = useCallback(async (data: CourseBriefData) => {
     setIsCreating(true);
     try {
-      const userId = await getCurrentUserId();
+      const userId = await authService.getCurrentUserId();
       const course = await courseService.createCourse({
         name: data.name,
         description: data.description,
@@ -45,12 +45,12 @@ export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseC
       setShowCreateModal(false);
 
       pipeline.addLocalMessage('system', `Creating concept map for "${data.name}"...`, 'System');
-      pipeline.startPipeline({
+      pipeline.startNewCourse({
+        courseId: newCourseId,
         topic: data.name,
         courseDescription: data.description,
         focusAreas: data.focusAreas,
         audienceInfo: data.audienceInfo,
-        courseId: newCourseId,
         assetPaths: uploadedPaths.length > 0 ? uploadedPaths : undefined,
       });
     } catch (err: any) {

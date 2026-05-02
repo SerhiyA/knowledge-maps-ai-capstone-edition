@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EntityCard } from '@/components/EntityCard';
 import { PageContainer } from '@/components/PageContainer';
 import { courseService } from '@/services/course';
-import { getCurrentUserId } from '@/utils/getCurrentUser.utils';
+import { authService } from '@/services/auth';
 import type { Schema } from '../../amplify/data/resource';
 
 type CourseItem = Schema['Course']['type'];
@@ -92,7 +92,7 @@ export default function DashboardPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const userId = await getCurrentUserId();
+        const userId = await authService.getCurrentUserId();
         const list = await courseService.listCoursesForAuthor(userId);
         if (!cancelled) setCourses(list as CourseItem[]);
       } catch (err: any) {
