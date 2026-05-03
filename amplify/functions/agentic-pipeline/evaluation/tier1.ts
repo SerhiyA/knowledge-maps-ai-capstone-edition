@@ -73,15 +73,26 @@ export function runTier1Checks(nodes: MapNode[], edges: MapEdge[], expectedRootL
   }
   if (hasCycle) {
     failures.push('Check 1.3: Cycle detected in the graph');
+    // Skip depth check — recursing through a cycle would blow the stack.
+    return { passed: false, failures };
   }
 
-  // 1.2 Hierarchy depth
-  function maxDepth(nodeId: number, depth: number): number {
-    const children = childrenOf.get(nodeId) || [];
-    if (children.length === 0) return depth;
-    return Math.max(...children.map((c) => maxDepth(c, depth + 1)));
+  // 1.2 Hierarchy depth — iterative BFS, cycle-safe even though we already returned on cycles.
+  const depthVisited = new Set<number>();
+  let frontier = [root.id];
+  let depth = 0;
+  while (frontier.length > 0) {
+    depth++;
+    const next: number[] = [];
+    for (const nodeId of frontier) {
+      if (depthVisited.has(nodeId)) continue;
+      depthVisited.add(nodeId);
+      for (const c of childrenOf.get(nodeId) || []) {
+        if (!depthVisited.has(c)) next.push(c);
+      }
+    }
+    frontier = next;
   }
-  const depth = maxDepth(root.id, 1);
   const minDepth = isChildMap ? 2 : 3;
   const maxAllowedDepth = 3;
   if (depth < minDepth || depth > maxAllowedDepth) {

@@ -36,6 +36,7 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [index('courseId').sortKeys(['name'])])
       .authorization((allow) => [allow.authenticated()]),
 
     CompositeMap: a
@@ -53,6 +54,7 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [index('courseId')])
       .authorization((allow) => [allow.authenticated()]),
 
     Map: a
@@ -68,6 +70,7 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [index('compositeMapId').sortKeys(['conceptKey'])])
       .authorization((allow) => [allow.authenticated()]),
 
     Node: a
@@ -84,6 +87,10 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [
+        index('mapId'),
+        index('compositeMapId').sortKeys(['conceptKey']),
+      ])
       .authorization((allow) => [allow.authenticated()]),
 
     Edge: a
@@ -113,6 +120,7 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [index('compositeMapId').sortKeys(['conceptKey'])])
       .authorization((allow) => [allow.authenticated()]),
 
     AgenticSession: a
@@ -145,6 +153,7 @@ const schema = a
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),
       })
+      .secondaryIndexes((index) => [index('sessionId').sortKeys(['createdAt'])])
       .authorization((allow) => [allow.authenticated()]),
 
     startAgenticPipeline: a

@@ -9,12 +9,11 @@ Amplify.configure(resourceConfig, libraryOptions);
 const client = generateClient<Schema>();
 
 export async function fetchPendingUserMessages(sessionId: string, afterTimestamp: string): Promise<string[]> {
-  const { data: messages } = await client.models.AgenticMessage.list({
-    filter: {
-      sessionId: { eq: sessionId },
-      role: { eq: 'user' },
-      createdAt: { gt: afterTimestamp },
-    },
+  const { data: messages } = await client.models.AgenticMessage.listAgenticMessageBySessionIdAndCreatedAt({
+    sessionId,
+    createdAt: { gt: afterTimestamp },
+  }, {
+    filter: { role: { eq: 'user' } },
   });
 
   return (messages || []).map((m) => m.content);

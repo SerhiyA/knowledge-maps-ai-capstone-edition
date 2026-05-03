@@ -1,7 +1,6 @@
 import { generateClient } from 'aws-amplify/data';
 import { getUrl, uploadData } from 'aws-amplify/storage';
 import type { Schema } from '../../../amplify/data/resource';
-import { fetchAllPaginatedData } from '@/utils/fetchAllPaginatedData';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
 import type {
   CourseAsset,
@@ -37,22 +36,16 @@ export class CourseService {
   }
 
   async listCompositeMapsForCourse(courseId: string) {
-    return fetchAllPaginatedData(this.client, 'CompositeMap', {
-      filter: { courseId: { eq: courseId } },
-    });
+    const { data } = await this.client.models.CompositeMap.listCompositeMapByCourseId({ courseId });
+    return data ?? [];
   }
 
   async getMapByConcept(compositeMapId: string, conceptKey: string): Promise<LoadedMap | null> {
-    const maps = await fetchAllPaginatedData(this.client, 'Map', {
-      filter: {
-        and: [
-          { compositeMapId: { eq: compositeMapId } },
-          { conceptKey: { eq: conceptKey } },
-        ],
-      },
-      selectionSet: ['nodes.*', 'edges.*', 'id', 'conceptKey', 'compositeMapId', 'status'],
-    });
-    const map = maps[0] as any;
+    const { data } = await this.client.models.Map.listMapByCompositeMapIdAndConceptKey(
+      { compositeMapId, conceptKey: { eq: conceptKey } },
+      { selectionSet: ['nodes.*', 'edges.*', 'id', 'conceptKey', 'compositeMapId', 'status'] } as any,
+    );
+    const map = (data as any)?.[0];
     if (!map) return null;
     return {
       mapId: map.id,
@@ -69,29 +62,21 @@ export class CourseService {
   }
 
   async getRootNodeLabels(compositeMapId: string, rootConceptKey: string): Promise<string[]> {
-    const rootMaps = await fetchAllPaginatedData(this.client, 'Map', {
-      filter: {
-        and: [
-          { compositeMapId: { eq: compositeMapId } },
-          { conceptKey: { eq: rootConceptKey } },
-        ],
-      },
-      selectionSet: ['nodes.*', 'id'],
-    });
-    if (!rootMaps[0]) return [];
-    return ((rootMaps[0] as any).nodes || []).map((n: any) => n.label);
+    const { data } = await this.client.models.Map.listMapByCompositeMapIdAndConceptKey(
+      { compositeMapId, conceptKey: { eq: rootConceptKey } },
+      { selectionSet: ['nodes.*', 'id'] } as any,
+    );
+    const rootMap = (data as any)?.[0];
+    if (!rootMap) return [];
+    return (rootMap.nodes || []).map((n: any) => n.label);
   }
 
   async getArticleForConcept(compositeMapId: string, conceptKey: string): Promise<LoadedArticle | null> {
-    const articles = await fetchAllPaginatedData(this.client, 'Article', {
-      filter: {
-        and: [
-          { compositeMapId: { eq: compositeMapId } },
-          { conceptKey: { eq: conceptKey } },
-        ],
-      },
+    const { data } = await this.client.models.Article.listArticleByCompositeMapIdAndConceptKey({
+      compositeMapId,
+      conceptKey: { eq: conceptKey },
     });
-    const article = articles[0] as any;
+    const article = (data as any)?.[0];
     if (!article?.content) return null;
     let citations: SourceCitation[] = [];
     if (article.sourceCitationsJson) {
@@ -106,15 +91,11 @@ export class CourseService {
   }
 
   async getCourseAssetByName(courseId: string, fileName: string): Promise<CourseAsset | null> {
-    const assets = await fetchAllPaginatedData(this.client, 'CourseAsset', {
-      filter: {
-        and: [
-          { courseId: { eq: courseId } },
-          { name: { eq: fileName } },
-        ],
-      },
+    const { data } = await this.client.models.CourseAsset.listCourseAssetByCourseIdAndName({
+      courseId,
+      name: { eq: fileName },
     });
-    return (assets[0] as CourseAsset | undefined) ?? null;
+    return ((data as any)?.[0] as CourseAsset | undefined) ?? null;
   }
 
   async getPresignedAssetUrl(s3Path: string): Promise<string> {
@@ -227,15 +208,11 @@ export class CourseService {
 
     await this.writeNodesAndEdges(mapId, compositeMapId, nodes, edges);
 
-    const parentNodes = await fetchAllPaginatedData(this.client, 'Node', {
-      filter: {
-        and: [
-          { compositeMapId: { eq: compositeMapId } },
-          { conceptKey: { eq: parentNodeConceptKey } },
-        ],
-      },
+    const { data: parentNodes } = await this.client.models.Node.listNodeByCompositeMapIdAndConceptKey({
+      compositeMapId,
+      conceptKey: { eq: parentNodeConceptKey },
     });
-    const parentNode = parentNodes[0] as any;
+    const parentNode = (parentNodes as any)?.[0];
     if (parentNode?.id) {
       await this.client.models.Node.update({ id: parentNode.id, childMapStatus: 'READY' } as any);
     }

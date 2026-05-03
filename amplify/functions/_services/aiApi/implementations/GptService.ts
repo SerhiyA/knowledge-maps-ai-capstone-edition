@@ -70,16 +70,27 @@ export class GptService implements IAiApiService {
                         ],
                     },
                 ],
-                max_output_tokens: 16000,
+                max_output_tokens: 24000,
                 text: {
                     format: structuredOutput
-                }, 
+                },
             });
-            
+
             console.log('GptService: Response received:', JSON.stringify(response, null, 2));
             console.log('GptService: Parsed output:', JSON.stringify(response?.output_parsed, null, 2));
-            
-            return response.output_parsed || JSON.parse(response.output_text || '{}');
+
+            // If the model hit max_output_tokens or another stop reason before completing,
+            // output_text is truncated and JSON.parse will throw on garbage. Surface a typed
+            // error so callers can distinguish budget exhaustion from real parse failures.
+            if (response.status === 'incomplete') {
+                const reason = (response as any).incomplete_details?.reason || 'unknown';
+                throw new Error(`OpenAI response incomplete (${reason}); raise max_output_tokens or lower reasoning effort`);
+            }
+
+            if (response.output_parsed) return response.output_parsed;
+            const text = response.output_text || '';
+            if (!text) throw new Error('OpenAI returned empty output');
+            return JSON.parse(text);
         } catch (error) {
             console.error('GptService: Error in sendPrompt:', error);
             throw error;

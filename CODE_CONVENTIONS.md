@@ -134,3 +134,42 @@ export const courseService = new CourseService();
 - Lambda code never imports from `src/`. Frontend code never reaches into `amplify/functions/` for runtime values (types only, via the schema contract).
 
 **Why**: Lambdas deploy independently of the frontend bundle. Cross-boundary imports break that independence and produce ugly `../../../../src/...` paths that signal the layering is wrong.
+
+---
+
+## Data access
+
+### 11. Use a GSI keyed query, never a `.list({ filter })` Scan
+
+**Rule**: Every cross-row read must hit a secondary index defined in `amplify/data/resource.ts`. Use the generated `client.models.<Model>.list<Model>By<Field>[And<SortField>]({ ... })` method. If you need a new access pattern, add the GSI to the schema first.
+
+**Why**: `client.models.X.list({ filter: ... })` without an index is a Scan. Cost and latency grow linearly with table size — small in tests, ruinous at any real scale. GSIs are O(matched rows) and predictable. We deleted `fetchAllPaginatedData` because it papered over missing GSIs and made Scans look fine.
+
+**How to apply**:
+- "Exactly one row" lookups (e.g., article by `(compositeMapId, conceptKey)`): call the keyed query and read `data[0]`.
+- "All rows for a key" lookups (e.g., nodes by `mapId`): if the result might exceed one page (default 100), iterate `nextToken` inline — don't reintroduce a generic paginated helper.
+- Sort-key conditions go in the second arg as `{ eq, gt, beginsWith, ... }`. Additional filters (non-key fields) go in the optional `filter` argument.
+- Direct `.get({ id })` and `.list()` (no filter, no GSI) are still fine — the rule only forbids filtered Scans.
+
+**Example**:
+```ts
+// ✅ Keyed query with sort condition
+const { data } = await client.models.Article.listArticleByCompositeMapIdAndConceptKey({
+  compositeMapId,
+  conceptKey: { eq: nodeConceptKey },
+});
+
+// ✅ Single-key query with paginated consumer
+const all: NodeRow[] = [];
+let nextToken: string | null | undefined;
+do {
+  const page = await client.models.Node.listNodeByMapId({ mapId }, { nextToken });
+  all.push(...(page.data ?? []));
+  nextToken = page.nextToken;
+} while (nextToken);
+
+// ❌ Filtered Scan — forbidden
+const articles = await client.models.Article.list({
+  filter: { and: [{ compositeMapId: { eq: x } }, { conceptKey: { eq: y } }] },
+});
+```

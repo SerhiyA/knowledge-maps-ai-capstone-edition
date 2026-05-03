@@ -1,5 +1,4 @@
 import OpenAI from 'openai';
-import fetchAllPaginatedData from './fetchAllPaginatedData';
 
 export interface SourceCitation {
   fileName: string;
@@ -192,16 +191,12 @@ export async function generateAgenticArticleCore(
     // 3. Update Node.articleStatus → GENERATING
     await client.models.Node.update({ id: node.id, articleStatus: 'GENERATING' } as any);
 
-    // 4. Create/update Article placeholder — use pagination to avoid Scan partial-page misses
-    const articleMatches = await fetchAllPaginatedData(client, 'Article', {
-      filter: {
-        and: [
-          { conceptKey: { eq: nodeConceptKey } },
-          { compositeMapId: { eq: compositeMapId } },
-        ],
-      },
+    // 4. Create/update Article placeholder via the (compositeMapId, conceptKey) GSI.
+    const { data: articleMatches } = await client.models.Article.listArticleByCompositeMapIdAndConceptKey({
+      compositeMapId,
+      conceptKey: { eq: nodeConceptKey },
     });
-    const existingArticle = (articleMatches as any[])[0];
+    const existingArticle = (articleMatches as any[])?.[0];
 
     // Read existing citations from the Article (not the Node)
     let existingCitations: SourceCitation[] = [];

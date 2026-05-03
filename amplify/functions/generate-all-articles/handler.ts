@@ -4,7 +4,6 @@ import { generateClient } from 'aws-amplify/data';
 import { getAmplifyDataClientConfig } from '@aws-amplify/backend/function/runtime';
 import type { Schema } from '../../data/resource';
 import { generateAgenticArticleCore } from '../_shared/utils/generateAgenticArticle';
-import fetchAllPaginatedData from '../_shared/utils/fetchAllPaginatedData';
 
 const { resourceConfig, libraryOptions } = await getAmplifyDataClientConfig(env);
 Amplify.configure(resourceConfig, libraryOptions);
@@ -33,11 +32,15 @@ export const handler = async (event: any): Promise<any> => {
   const concurrency = parseInt(process.env.BATCH_ARTICLE_CONCURRENCY || '3', 10);
 
   try {
-    // 1. Fetch all nodes in the map (paginated — scan can return partial pages)
+    // 1. Fetch all nodes in the map via the mapId GSI.
     console.log(`[generate-all-articles] Fetching nodes for mapId=${mapId}, mode=${mode}`);
-    const allNodes = await fetchAllPaginatedData(client, 'Node', {
-      filter: { mapId: { eq: mapId } },
-    }) as Array<any>;
+    const allNodes: any[] = [];
+    let nextToken: string | null | undefined;
+    do {
+      const page: any = await client.models.Node.listNodeByMapId({ mapId }, { nextToken });
+      allNodes.push(...(page.data ?? []));
+      nextToken = page.nextToken;
+    } while (nextToken);
     console.log(`[generate-all-articles] Found ${allNodes.length} total nodes in map`);
 
     // Log status breakdown

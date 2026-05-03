@@ -31,3 +31,7 @@ amplify_outputs.json
 
 .agents/
 .claude/
+
+BACKEND_REVIEW_LIST.md
+CODE_CONVENTIONS.md
+ARCHITECTURE_REVIEW_RESULTS.md
