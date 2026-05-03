@@ -7,6 +7,12 @@ import type {
   VectorStoreQueryResult,
 } from '../types';
 
+// Vector-store ingestion typically completes in 5–30 s for the PDF sizes we upload.
+// 120 attempts × 1 s = 2 min cap — generous, but bounded so a stuck ingestion fails fast
+// with a clear error instead of riding the Lambda timeout to OOM/billing surprises.
+const INGESTION_POLL_INTERVAL_MS = 1000;
+const INGESTION_MAX_ATTEMPTS = 120;
+
 export class OpenAiVectorStoreService implements IVectorStoreService {
   private openai: OpenAI;
 
@@ -14,6 +20,16 @@ export class OpenAiVectorStoreService implements IVectorStoreService {
     const resolvedKey = apiKey || process.env.OPENAI_API_KEY || process.env.OPEN_API_KEY;
     if (!resolvedKey) throw new Error('OpenAI API key is not configured');
     this.openai = new OpenAI({ apiKey: resolvedKey });
+  }
+
+  private async waitForIngestion(storeId: string): Promise<void> {
+    for (let attempt = 0; attempt < INGESTION_MAX_ATTEMPTS; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, INGESTION_POLL_INTERVAL_MS));
+      const store = await this.openai.vectorStores.retrieve(storeId);
+      if (store.status !== 'in_progress') return;
+    }
+    const totalSeconds = (INGESTION_MAX_ATTEMPTS * INGESTION_POLL_INTERVAL_MS) / 1000;
+    throw new Error(`Vector store ${storeId} ingestion did not complete within ${totalSeconds}s`);
   }
 
   async createStore({ name, fileUrls }: CreateStoreInput): Promise<string> {
@@ -33,14 +49,7 @@ export class OpenAiVectorStoreService implements IVectorStoreService {
       await this.openai.vectorStores.files.create(vectorStore.id, { file_id: file.id });
     }
 
-    // Wait for ingestion to finish before returning.
-    let status = 'in_progress';
-    while (status === 'in_progress') {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      const store = await this.openai.vectorStores.retrieve(vectorStore.id);
-      status = store.status;
-    }
-
+    await this.waitForIngestion(vectorStore.id);
     return vectorStore.id;
   }
 
