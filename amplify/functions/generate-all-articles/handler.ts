@@ -2,6 +2,7 @@ import './bootstrap';
 import { getAmplifyDataClient } from '../_shared/amplifyData';
 import { writeMessage } from '../_shared/utils/agenticMessages';
 import { generateAgenticArticleCore } from '../_shared/utils/generateAgenticArticle';
+import { log } from '../_utils/logger';
 
 export const handler = async (event: any): Promise<any> => {
   const { courseId, compositeMapId, mapId, sessionId, mode } = event.arguments;
@@ -10,7 +11,7 @@ export const handler = async (event: any): Promise<any> => {
 
   try {
     // 1. Fetch all nodes in the map via the mapId GSI.
-    console.log(`[generate-all-articles] Fetching nodes for mapId=${mapId}, mode=${mode}`);
+    log.info(`[generate-all-articles] Fetching nodes for mapId=${mapId}, mode=${mode}`);
     const allNodes: any[] = [];
     let nextToken: string | null | undefined;
     do {
@@ -18,7 +19,7 @@ export const handler = async (event: any): Promise<any> => {
       allNodes.push(...(page.data ?? []));
       nextToken = page.nextToken;
     } while (nextToken);
-    console.log(`[generate-all-articles] Found ${allNodes.length} total nodes in map`);
+    log.info(`[generate-all-articles] Found ${allNodes.length} total nodes in map`);
 
     // Log status breakdown
     const statusCounts: Record<string, number> = {};
@@ -26,7 +27,7 @@ export const handler = async (event: any): Promise<any> => {
       const s = node.articleStatus || 'EMPTY';
       statusCounts[s] = (statusCounts[s] || 0) + 1;
     }
-    console.log(`[generate-all-articles] Status breakdown:`, JSON.stringify(statusCounts));
+    log.info(`[generate-all-articles] Status breakdown:`, JSON.stringify(statusCounts));
 
     // 2. Filter by mode
     const nodesToGenerate = allNodes.filter((node) => {
@@ -38,7 +39,7 @@ export const handler = async (event: any): Promise<any> => {
       // mode === 'overwrite': include EMPTY, ERROR, READY
       return true;
     });
-    console.log(`[generate-all-articles] ${nodesToGenerate.length} nodes will be generated`);
+    log.info(`[generate-all-articles] ${nodesToGenerate.length} nodes will be generated`);
 
     if (nodesToGenerate.length === 0) {
       const reason = allNodes.length === 0
@@ -106,7 +107,7 @@ export const handler = async (event: any): Promise<any> => {
 
     return JSON.stringify({ success: true, total, succeeded, failed });
   } catch (error: any) {
-    console.error('[generate-all-articles] Error:', error);
+    log.error('[generate-all-articles] Error:', error);
     const message = error?.message || 'Unknown error';
     if (sessionId) {
       await writeMessage(

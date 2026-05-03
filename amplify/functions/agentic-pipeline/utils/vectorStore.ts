@@ -1,6 +1,7 @@
 import { env } from '$amplify/env/agentic-pipeline';
 import { getAmplifyDataClient } from '../../_shared/amplifyData';
 import { getVectorStoreService } from '../../_services/vectorStore';
+import { log } from '../../_utils/logger';
 
 export type VectorStoreResolution =
   | { kind: 'created'; id: string }
@@ -21,7 +22,7 @@ export async function resolveVectorStore(
       name: `agentic-session-${opts.sessionId}`,
       fileUrls,
     });
-    console.log(`[agentic-pipeline] Vector store created: ${id}`);
+    log.info(`[agentic-pipeline] Vector store created: ${id}`);
 
     if (opts.courseId) {
       await getAmplifyDataClient().models.Course.update({
@@ -71,12 +72,12 @@ async function lookupCourseVectorStore(compositeMapId: string): Promise<string |
     const vectorStoreId = (course as any)?.vectorStoreId ?? null;
 
     if (vectorStoreId) {
-      console.log(`[agentic-pipeline] Reusing Course vector store: ${vectorStoreId}`);
+      log.info(`[agentic-pipeline] Reusing Course vector store: ${vectorStoreId}`);
     }
 
     return vectorStoreId;
   } catch (e) {
-    console.warn('[agentic-pipeline] Failed to look up Course vector store:', e);
+    log.warn('[agentic-pipeline] Failed to look up Course vector store:', e);
     return null;
   }
 }

@@ -1,6 +1,7 @@
 import { getAiApiService } from '../../_services/aiApi';
 import { getVectorStoreService } from '../../_services/vectorStore';
 import type { SourceCitation } from '../../_services/vectorStore';
+import { log } from '../../_utils/logger';
 import { SupportedAiModels } from '../types/aiModels';
 
 // Article generation runs two LLM calls per node: a file_search retrieval pass and a
@@ -49,7 +50,7 @@ export async function generateAgenticArticleCore(
     } else {
       await onProgress?.(`Searching source files for "${ctx.nodeLabel}"...`);
       if (refinementInstructions) {
-        console.warn('[generateAgenticArticleCore] Refinement requested but no existing article found, falling back to first-time generation');
+        log.warn('[generateAgenticArticleCore] Refinement requested but no existing article found, falling back to first-time generation');
       }
     }
 
@@ -78,7 +79,7 @@ export async function generateAgenticArticleCore(
 
     return { success: true, articleId: placeholder.articleId, nodeLabel: ctx.nodeLabel };
   } catch (error: any) {
-    console.error('[generateAgenticArticleCore] Error:', error);
+    log.error('[generateAgenticArticleCore] Error:', error);
     const message = error?.message || 'Unknown error';
     await resetNodeOnError(client, nodeId);
     return { success: false, error: message };

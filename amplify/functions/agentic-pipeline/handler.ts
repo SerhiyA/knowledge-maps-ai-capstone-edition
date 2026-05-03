@@ -4,6 +4,7 @@ import { Command } from '@langchain/langgraph';
 import { getAmplifyDataClient } from '../_shared/amplifyData';
 import { updateSessionStatus, writeMessage } from '../_shared/utils/agenticMessages';
 import { env } from '$amplify/env/agentic-pipeline';
+import { log } from '../_utils/logger';
 import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
@@ -194,14 +195,14 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
       userId,
     });
   } catch (error: any) {
-    console.error('[agentic-pipeline] Pipeline error:', error);
+    log.error('[agentic-pipeline] Pipeline error:', error);
 
     const message = error?.message || 'Unknown error';
 
     await updateSessionStatus(sessionId || 'unknown', 'ERROR', { statusMessage: message })
-      .catch((e: any) => console.error('[agentic-pipeline] Failed to mark session errored:', e));
+      .catch((e: any) => log.error('[agentic-pipeline] Failed to mark session errored:', e));
     await writeMessage(sessionId || 'unknown', 'system', `Pipeline error: ${message}`)
-      .catch((e: any) => console.error('[agentic-pipeline] Failed to write error message:', e));
+      .catch((e: any) => log.error('[agentic-pipeline] Failed to write error message:', e));
 
     return JSON.stringify({ error: message });
   }
