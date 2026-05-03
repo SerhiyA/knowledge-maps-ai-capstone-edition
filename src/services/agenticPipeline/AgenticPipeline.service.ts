@@ -1,6 +1,7 @@
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 import type { TAgenticMessage } from '@/types/amplifyDataSchema';
+import { Logger } from '@/utils/client-logger';
 import type {
   ContinueMapGenerationInput,
   CreateSessionInput,
@@ -10,6 +11,8 @@ import type {
   SessionUpdate,
   StartMapGenerationInput,
 } from './types';
+
+const log = new Logger('AgenticPipelineService');
 
 type AmplifyClient = ReturnType<typeof generateClient<Schema>>;
 
@@ -53,7 +56,7 @@ export class AgenticPipelineService {
           });
         },
         error: (err: any) => {
-          console.error('AgenticPipelineService session subscription error:', err);
+          log.error('session subscription error:', err);
         },
       });
 
@@ -70,7 +73,7 @@ export class AgenticPipelineService {
       .subscribe({
         next: (message: any) => onMessage(message as TAgenticMessage),
         error: (err: any) => {
-          console.error('AgenticPipelineService message subscription error:', err);
+          log.error('message subscription error:', err);
         },
       });
 

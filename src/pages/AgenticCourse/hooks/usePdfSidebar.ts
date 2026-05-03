@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { courseService } from '@/services/course';
 import type { SourceCitation } from '@/services/course';
+import { Logger } from '@/utils/client-logger';
+
+const log = new Logger('usePdfSidebar');
 
 interface PdfSidebarState {
   open: boolean;
@@ -62,7 +65,7 @@ export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
         page: citation.pageNumber,
       });
     } catch (err) {
-      console.error('[usePdfSidebar] Failed to load PDF for citation:', err);
+      log.error('Failed to load PDF for citation:', err);
     }
   }, [effectiveCourseId]);
 

@@ -1,5 +1,8 @@
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { Logger } from './client-logger';
+
+const log = new Logger('renderMath');
 
 /**
  * Processes HTML content and renders LaTeX math expressions
@@ -25,7 +28,7 @@ export const renderMathInHTML = (htmlContent: string): string => {
       });
       return rendered;
     } catch (error) {
-      console.warn('KaTeX inline math error:', error);
+      log.warn('KaTeX inline math error:', error);
       return `<span class="math-error" title="Math rendering error: ${error}">${match}</span>`;
     }
   });
@@ -43,7 +46,7 @@ export const renderMathInHTML = (htmlContent: string): string => {
       });
       return `<div class="math-display">${rendered}</div>`;
     } catch (error) {
-      console.warn('KaTeX display math error:', error);
+      log.warn('KaTeX display math error:', error);
       return `<div class="math-error" title="Math rendering error: ${error}">${match}</div>`;
     }
   });

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { courseService } from '@/services/course';
 import { authService } from '@/services/auth';
+import { Logger } from '@/utils/client-logger';
 import type { CourseBriefData } from '../components/CreateCourseModal';
 import type { useAgenticPipeline } from './useAgenticPipeline';
+
+const log = new Logger('useCourseCreation');
 
 type Pipeline = ReturnType<typeof useAgenticPipeline>;
 
@@ -54,7 +57,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseC
         assetPaths: uploadedPaths.length > 0 ? uploadedPaths : undefined,
       });
     } catch (err: any) {
-      console.error('[useCourseCreation] Failed to create course:', err);
+      log.error('Failed to create course:', err);
     } finally {
       setIsCreating(false);
     }

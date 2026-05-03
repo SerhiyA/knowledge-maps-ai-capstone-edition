@@ -1,7 +1,8 @@
 import { generateClient } from 'aws-amplify/data';
-import { getUrl, uploadData } from 'aws-amplify/storage';
+import { getUrl, remove, uploadData } from 'aws-amplify/storage';
 import type { Schema } from '../../../amplify/data/resource';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
+import { Logger } from '@/utils/client-logger';
 import type {
   CourseAsset,
   CreateCourseInput,
@@ -15,6 +16,8 @@ import type {
   SaveRootMapInput,
   SourceCitation,
 } from './types';
+
+const log = new Logger('CourseService');
 
 type AmplifyClient = ReturnType<typeof generateClient<Schema>>;
 
@@ -96,6 +99,13 @@ export class CourseService {
       name: { eq: fileName },
     });
     return ((data as any)?.[0] as CourseAsset | undefined) ?? null;
+  }
+
+  async listCourseAssets(courseId: string): Promise<CourseAsset[]> {
+    const { data } = await this.client.models.CourseAsset.listCourseAssetByCourseIdAndName({
+      courseId,
+    } as any);
+    return ((data as any) ?? []) as CourseAsset[];
   }
 
   async getPresignedAssetUrl(s3Path: string): Promise<string> {
@@ -186,7 +196,7 @@ export class CourseService {
       await this.client.models.AgenticSession.update({
         id: sessionId,
         courseId,
-      } as any).catch((err: any) => console.warn('Failed to link session to course:', err));
+      } as any).catch((err: any) => log.warn('Failed to link session to course:', err));
     }
 
     return { courseId, compositeMapId: compositeMap.id, mapId };
@@ -218,6 +228,120 @@ export class CourseService {
     }
 
     return { courseId: '', compositeMapId, mapId };
+  }
+
+  // ─── Deletes (cascade) ─────────────────────────────────────────────
+
+  /**
+   * Delete a CompositeMap and every row that hangs off it: child Maps, all Nodes
+   * (via the composite GSI), all Edges (Edge has no GSI, so we walk per-Map via
+   * the `edges.*` selectionSet), and all Articles.
+   */
+  async deleteCompositeMap(compositeMapId: string): Promise<void> {
+    const { data: maps } = await this.client.models.Map.listMapByCompositeMapIdAndConceptKey({ compositeMapId });
+    const mapList = (maps ?? []) as any[];
+
+    // Edges first — each map exposes its edges via the hasMany relation.
+    for (const map of mapList) {
+      const { data: full } = await this.client.models.Map.get(
+        { id: map.id },
+        { selectionSet: ['edges.*', 'id'] } as any,
+      );
+      const edges = (full as any)?.edges ?? [];
+      for (const edge of edges) {
+        await this.client.models.Edge.delete({ id: edge.id });
+      }
+    }
+
+    // Nodes via the composite GSI (paginated — child maps push us past one page).
+    let nextToken: string | null | undefined;
+    do {
+      const page: any = await this.client.models.Node.listNodeByCompositeMapIdAndConceptKey(
+        { compositeMapId },
+        { nextToken } as any,
+      );
+      for (const node of (page.data ?? [])) {
+        await this.client.models.Node.delete({ id: node.id });
+      }
+      nextToken = page.nextToken;
+    } while (nextToken);
+
+    // Articles via the composite GSI (paginated for the same reason).
+    nextToken = undefined;
+    do {
+      const page: any = await this.client.models.Article.listArticleByCompositeMapIdAndConceptKey(
+        { compositeMapId },
+        { nextToken } as any,
+      );
+      for (const article of (page.data ?? [])) {
+        await this.client.models.Article.delete({ id: article.id });
+      }
+      nextToken = page.nextToken;
+    } while (nextToken);
+
+    // Map rows themselves.
+    for (const map of mapList) {
+      await this.client.models.Map.delete({ id: map.id });
+    }
+
+    await this.client.models.CompositeMap.delete({ id: compositeMapId });
+  }
+
+  /**
+   * Delete a Course and everything that hangs off it: composite maps (via
+   * deleteCompositeMap cascade), course assets (DDB rows + S3 objects),
+   * and any agentic sessions/messages still linked to the course.
+   * Best-effort on the secondary cleanups — failures are logged, not raised,
+   * so the user can always remove a stuck course.
+   */
+  async deleteCourse(courseId: string): Promise<void> {
+    const { data: composites } = await this.client.models.CompositeMap.listCompositeMapByCourseId({ courseId });
+    for (const cm of ((composites ?? []) as any[])) {
+      try {
+        await this.deleteCompositeMap(cm.id);
+      } catch (err) {
+        log.warn(`Failed to cascade-delete composite map ${cm.id}:`, err);
+      }
+    }
+
+    const assets = await this.listCourseAssets(courseId);
+    for (const asset of assets) {
+      if (asset.url) {
+        try {
+          await remove({ path: asset.url });
+        } catch (err) {
+          log.warn(`Failed to remove asset from storage (${asset.url}):`, err);
+        }
+      }
+      try {
+        await this.client.models.CourseAsset.delete({ id: asset.id });
+      } catch (err) {
+        log.warn(`Failed to delete CourseAsset row ${asset.id}:`, err);
+      }
+    }
+
+    const { data: sessions } = await this.client.models.AgenticSession.listAgenticSessionByCourseId({ courseId });
+    for (const sess of ((sessions ?? []) as any[])) {
+      let nextToken: string | null | undefined;
+      do {
+        const page: any = await this.client.models.AgenticMessage.listAgenticMessageBySessionIdAndCreatedAt(
+          { sessionId: sess.id },
+          { nextToken } as any,
+        );
+        for (const msg of (page.data ?? [])) {
+          await this.client.models.AgenticMessage.delete({ id: msg.id }).catch((err: any) =>
+            log.warn(`Failed to delete AgenticMessage ${msg.id}:`, err),
+          );
+        }
+        nextToken = page.nextToken;
+      } while (nextToken);
+
+      await this.client.models.AgenticSession.delete({ id: sess.id }).catch((err: any) =>
+        log.warn(`Failed to delete AgenticSession ${sess.id}:`, err),
+      );
+    }
+
+    await this.client.models.Course.delete({ id: courseId });
   }
 
   // ─── Subscriptions ─────────────────────────────────────────────────

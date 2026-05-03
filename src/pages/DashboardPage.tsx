@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Loader2, Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EntityCard } from '@/components/EntityCard';
 import { PageContainer } from '@/components/PageContainer';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { DeleteIconButton } from '@/components/DeleteIconButton';
 import { courseService } from '@/services/course';
 import { authService } from '@/services/auth';
+import { Logger } from '@/utils/client-logger';
 import type { Schema } from '../../amplify/data/resource';
+
+const log = new Logger('DashboardPage');
 
 type CourseItem = Schema['Course']['type'];
 
@@ -64,7 +69,12 @@ function EmptyCoursesState() {
   );
 }
 
-function CoursesGrid({ courses }: { courses: CourseItem[] }) {
+interface CoursesGridProps {
+  courses: CourseItem[];
+  onRequestDelete: (course: CourseItem) => void;
+}
+
+function CoursesGrid({ courses, onRequestDelete }: CoursesGridProps) {
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {courses.map((course) => (
@@ -74,6 +84,12 @@ function CoursesGrid({ courses }: { courses: CourseItem[] }) {
           icon={<BookOpen className="h-5 w-5" />}
           title={course.name}
           subtitle={course.description || 'No description provided.'}
+          action={
+            <DeleteIconButton
+              ariaLabel={`Delete ${course.name}`}
+              onClick={() => onRequestDelete(course)}
+            />
+          }
         />
       ))}
     </div>
@@ -81,10 +97,15 @@ function CoursesGrid({ courses }: { courses: CourseItem[] }) {
 }
 
 
+
 export default function DashboardPage() {
   const [courses, setCourses] = useState<CourseItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [pendingDelete, setPendingDelete] = useState<CourseItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,13 +130,41 @@ export default function DashboardPage() {
     [courses],
   );
 
+  const handleConfirmDelete = useCallback(async () => {
+    if (!pendingDelete) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await courseService.deleteCourse(pendingDelete.id);
+      setCourses((prev) => prev.filter((c) => c.id !== pendingDelete.id));
+      setPendingDelete(null);
+    } catch (err: any) {
+      log.error('deleteCourse failed:', err);
+      setDeleteError(err?.message || 'Failed to delete course');
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [pendingDelete]);
+
   return (
     <PageContainer>
       <DashboardHeader />
       {isLoading ? <CoursesLoadingState />
         : error ? <CoursesErrorState message={error} />
         : sortedCourses.length === 0 ? <EmptyCoursesState />
-        : <CoursesGrid courses={sortedCourses} />}
+        : <CoursesGrid courses={sortedCourses} onRequestDelete={setPendingDelete} />}
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        onOpenChange={(open) => { if (!open) { setPendingDelete(null); setDeleteError(null); } }}
+        title={`Delete "${pendingDelete?.name ?? ''}"?`}
+        description="This permanently removes the course, its concept maps, articles, uploaded files, and chat history. This cannot be undone."
+        confirmLabel="Delete course"
+        destructive
+        isConfirming={isDeleting}
+        error={deleteError}
+        onConfirm={handleConfirmDelete}
+      />
     </PageContainer>
   );
 }

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { courseService } from '@/services/course';
 import type { LoadedArticle } from '@/services/course';
+import { Logger } from '@/utils/client-logger';
+
+const log = new Logger('useNodeArticle');
 
 interface UseNodeArticleResult {
   article: LoadedArticle | null;
@@ -37,7 +40,7 @@ export function useNodeArticle(
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error('[useNodeArticle] fetch failed', err);
+        log.error('fetch failed', err);
         setArticle(null);
       })
       .finally(() => {
