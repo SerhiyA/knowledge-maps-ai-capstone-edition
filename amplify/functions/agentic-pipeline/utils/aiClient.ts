@@ -1,4 +1,3 @@
-import OpenAI from 'openai';
 import { getAiApiService } from '../../_services/aiApi';
 import { SupportedAiModels } from '../../_shared/types/aiModels';
 
@@ -13,22 +12,4 @@ export const AgenticModels = {
 
 export function getAgenticAiService(model: SupportedAiModels) {
   return getAiApiService(model);
-}
-
-let memoizedOpenAi: OpenAI | null = null;
-
-export function getAgenticOpenAiClient(): OpenAI | null {
-  if (memoizedOpenAi) return memoizedOpenAi;
-
-  const apiKey = process.env.OPENAI_API_KEY || process.env.OPEN_API_KEY;
-  if (!apiKey) return null;
-
-  memoizedOpenAi = new OpenAI({ apiKey });
-  return memoizedOpenAi;
-}
-
-export function requireAgenticOpenAiClient(): OpenAI {
-  const client = getAgenticOpenAiClient();
-  if (!client) throw new Error('OpenAI API key not configured');
-  return client;
 }

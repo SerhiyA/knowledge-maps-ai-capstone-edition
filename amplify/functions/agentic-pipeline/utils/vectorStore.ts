@@ -1,7 +1,7 @@
 import { env } from '$amplify/env/agentic-pipeline';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../data/resource';
-import { requireAgenticOpenAiClient } from './aiClient';
+import { getVectorStoreService } from '../../_services/vectorStore';
 
 const client = generateClient<Schema>();
 
@@ -20,7 +20,10 @@ export async function resolveVectorStore(
 ): Promise<VectorStoreResolution> {
   if (opts.assetPaths.length > 0) {
     const fileUrls = await presignAssetPaths(opts.assetPaths);
-    const id = await createVectorStoreFromUrls(fileUrls, opts.sessionId);
+    const id = await getVectorStoreService().createStore({
+      name: `agentic-session-${opts.sessionId}`,
+      fileUrls,
+    });
     console.log(`[agentic-pipeline] Vector store created: ${id}`);
 
     if (opts.courseId) {
@@ -80,49 +83,6 @@ async function lookupCourseVectorStore(compositeMapId: string): Promise<string |
   }
 }
 
-export async function createVectorStoreFromUrls(
-  fileUrls: string[],
-  sessionId: string,
-): Promise<string> {
-  const openai = requireAgenticOpenAiClient();
-
-  const vectorStore = await openai.vectorStores.create({
-    name: `agentic-session-${sessionId}`,
-  });
-
-  for (const url of fileUrls) {
-    const response = await fetch(url);
-    const blob = await response.blob();
-    const urlPath = new URL(url).pathname;
-    const filename = urlPath.split('/').pop() || 'document.pdf';
-
-    const file = await openai.files.create({
-      file: new File([blob], filename),
-      purpose: 'assistants',
-    });
-
-    await openai.vectorStores.files.create(vectorStore.id, {
-      file_id: file.id,
-    });
-  }
-
-  let status = 'in_progress';
-  while (status === 'in_progress') {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    const store = await openai.vectorStores.retrieve(vectorStore.id);
-    status = store.status;
-  }
-
-  return vectorStore.id;
-}
-
 export async function deleteVectorStore(vectorStoreId: string): Promise<void> {
-  const openai = requireAgenticOpenAiClient();
-
-  const files = await openai.vectorStores.files.list(vectorStoreId);
-  for await (const file of files) {
-    await openai.files.delete(file.id).catch(() => {});
-  }
-
-  await openai.vectorStores.delete(vectorStoreId).catch(() => {});
+  await getVectorStoreService().deleteStore(vectorStoreId);
 }

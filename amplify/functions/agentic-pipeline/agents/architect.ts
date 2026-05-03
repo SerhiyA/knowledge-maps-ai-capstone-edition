@@ -1,5 +1,4 @@
 import { writeMessage } from '../utils/sessionManager';
-import { parseLlmJson } from '../utils/parseJson';
 import { buildArchitectPrompt } from '../prompts/architectPrompt';
 import { AgenticModels, getAgenticAiService } from '../utils/aiClient';
 import type { PipelineState, GeneratedMap } from '../graph/state';
@@ -28,15 +27,14 @@ export async function architectNode(
   });
 
   const aiService = getAgenticAiService(AgenticModels.architect);
-  const response = await aiService.sendPrompt(prompt);
 
   let generatedMap: GeneratedMap;
-  
   try {
-    const parsed = parseLlmJson(response);
-    generatedMap = { nodes: parsed.nodes, edges: parsed.edges };
-  } catch {
-    return { error: `Architect failed to parse AI response: ${String(response).substring(0, 200)}` };
+    const graph = await aiService.generateGraph(prompt);
+    generatedMap = { nodes: graph.nodes, edges: graph.edges };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return { error: `Architect failed to generate graph: ${message.substring(0, 200)}` };
   }
 
   await writeMessage(

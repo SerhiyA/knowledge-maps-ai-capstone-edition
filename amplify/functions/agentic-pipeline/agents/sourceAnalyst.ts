@@ -1,8 +1,18 @@
+import { z } from 'zod';
 import { writeMessage } from '../utils/sessionManager';
-import { parseLlmJson } from '../utils/parseJson';
 import { buildSourceAnalystPrompt } from '../prompts/sourceAnalystPrompt';
-import { AgenticModels, getAgenticOpenAiClient } from '../utils/aiClient';
+import { AgenticModels } from '../utils/aiClient';
+import { getVectorStoreService } from '../../_services/vectorStore';
 import type { PipelineState, SourceAnalysis } from '../graph/state';
+
+const SourceAnalysisSchema = z.object({
+  keyConcepts: z.array(z.object({
+    concept: z.string(),
+    subTopic: z.string(),
+    atomicFacts: z.array(z.string()),
+  })),
+  suggestedStructure: z.array(z.string()),
+});
 
 export async function sourceAnalystNode(
   state: typeof PipelineState.State,
@@ -13,38 +23,25 @@ export async function sourceAnalystNode(
 
   await writeMessage(state.sessionId, 'assistant', 'Analyzing uploaded files...', 'SourceAnalyst');
 
-  const client = getAgenticOpenAiClient();
-  if (!client) return { error: 'OpenAI API key not configured' };
-
   const prompt = buildSourceAnalystPrompt(state.generationBrief);
-
-  const response = await client.responses.create({
-    model: AgenticModels.sourceAnalyst,
-    input: prompt,
-    tools: [{
-      type: 'file_search' as any,
-      vector_store_ids: [state.vectorStoreId],
-    }],
-    max_output_tokens: 10000,
-  });
+  const vectorStore = getVectorStoreService();
 
   let sourceAnalysis: SourceAnalysis;
-  
   try {
-    const parsed = parseLlmJson(response.output_text);
-    
-    const keyConcepts = (parsed.keyConcepts || []).map((c: any) => ({
-      concept: c.concept,
-      subTopic: c.subTopic,
-      atomicFacts: c.atomicFacts || [],
-    }));
-    
+    const result = await vectorStore.query({
+      storeId: state.vectorStoreId,
+      prompt,
+      model: AgenticModels.sourceAnalyst,
+      schema: SourceAnalysisSchema,
+      maxOutputTokens: 10000,
+    });
     sourceAnalysis = {
-      keyConcepts,
-      suggestedStructure: parsed.suggestedStructure,
+      keyConcepts: result.output.keyConcepts,
+      suggestedStructure: result.output.suggestedStructure,
     };
-  } catch {
-    return { error: `Source Analyst failed to parse response: ${String(response.output_text).substring(0, 200)}` };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return { error: `Source Analyst failed: ${message.substring(0, 200)}` };
   }
 
   await writeMessage(

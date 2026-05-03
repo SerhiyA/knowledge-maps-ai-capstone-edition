@@ -1,5 +1,4 @@
 import { writeMessage } from '../utils/sessionManager';
-import { parseLlmJson } from '../utils/parseJson';
 import { buildPatchPrompt } from '../prompts/patcherPrompt';
 import { AgenticModels, getAgenticAiService } from '../utils/aiClient';
 import type { PipelineState, GeneratedMap } from '../graph/state';
@@ -21,14 +20,14 @@ export async function patcherNode(
 
   const prompt = buildPatchPrompt(state.generatedMap, state.validationResult, !!state.parentConceptKey);
   const aiService = getAgenticAiService(AgenticModels.patcher);
-  const response = await aiService.sendPrompt(prompt);
 
   let patchedMap: GeneratedMap;
   try {
-    const parsed = parseLlmJson(response);
-    patchedMap = { nodes: parsed.nodes, edges: parsed.edges };
-  } catch {
-    return { error: `Patcher failed to parse AI response: ${String(response).substring(0, 200)}` };
+    const graph = await aiService.generateGraph(prompt);
+    patchedMap = { nodes: graph.nodes, edges: graph.edges };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return { error: `Patcher failed to generate graph: ${message.substring(0, 200)}` };
   }
 
   await writeMessage(

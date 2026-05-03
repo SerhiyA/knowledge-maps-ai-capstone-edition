@@ -1,4 +1,6 @@
-import OpenAI from 'openai';
+import { getAiApiService } from '../../_services/aiApi';
+import { getVectorStoreService } from '../../_services/vectorStore';
+import type { SourceCitation } from '../../_services/vectorStore';
 import { SupportedAiModels } from '../types/aiModels';
 
 // Article generation runs two LLM calls per node: a file_search retrieval pass and a
@@ -6,11 +8,8 @@ import { SupportedAiModels } from '../types/aiModels';
 const ARTICLE_SEARCH_MODEL: SupportedAiModels = SupportedAiModels.GPT_5_4_MINI;
 const ARTICLE_WRITE_MODEL: SupportedAiModels = SupportedAiModels.GPT_5_MINI;
 
-export interface SourceCitation {
-  fileName: string;
-  pageNumber?: number;
-  quote: string;
-}
+// Re-export so existing consumers (lambda handlers) keep importing SourceCitation from here.
+export type { SourceCitation } from '../../_services/vectorStore';
 
 export interface GenerateArticleOptions {
   courseId: string;
@@ -249,103 +248,24 @@ export async function generateAgenticArticleCore(
       await onProgress?.(`Searching source files for "${nodeLabel}"...`);
     }
 
-    // 6. Run file_search if vector store available.
-    // We force the tool via `tool_choice` and include `file_search_call.results` so the
-    // search results (chunks with filename + text) are returned inline.
+    // 6. Run file_search via the vector-store service. The service handles tool config,
+    // output_text extraction, and citation parsing across the two response paths.
     let sourceExcerpts = '';
-    const searchCitations: SourceCitation[] = [];
+    let searchCitations: SourceCitation[] = [];
     if (vectorStoreId) {
-      const apiKey = process.env.OPENAI_API_KEY || process.env.OPEN_API_KEY;
-      if (apiKey) {
-        const openai = new OpenAI({ apiKey });
-        const searchResponse = await openai.responses.create({
-          model: ARTICLE_SEARCH_MODEL,
-          input: `Find detailed information about "${nodeLabel}" (${nodeDescription}). Extract relevant passages, examples, and explanations from the source material and quote them.`,
-          tools: [{
-            type: 'file_search' as any,
-            vector_store_ids: [vectorStoreId],
-          }],
-          tool_choice: { type: 'file_search' as any } as any,
-          include: ['file_search_call.results' as any],
-          max_output_tokens: 8000,
-        });
-        sourceExcerpts = searchResponse.output_text || '';
-
-        // Diagnostic: dump the shape of the output so we can see exactly what's there.
-        const outputDiagnostics = Array.isArray(searchResponse.output)
-          ? searchResponse.output.map((item: any) => {
-              const base: any = { type: item?.type };
-              if (item?.type === 'file_search_call') {
-                base.status = item?.status;
-                base.queries = item?.queries;
-                base.resultsCount = Array.isArray(item?.results) ? item.results.length : null;
-                base.firstResultKeys = Array.isArray(item?.results) && item.results[0]
-                  ? Object.keys(item.results[0])
-                  : null;
-              }
-              if (item?.type === 'message' && Array.isArray(item?.content)) {
-                base.contentTypes = item.content.map((c: any) => c?.type);
-                base.annotationsCount = item.content.reduce(
-                  (sum: number, c: any) => sum + (Array.isArray(c?.annotations) ? c.annotations.length : 0),
-                  0,
-                );
-              }
-              return base;
-            })
-          : 'not-array';
-        console.log(
-          '[generateAgenticArticleCore] file_search response output:',
-          JSON.stringify(outputDiagnostics),
-        );
-
-        const addCitation = (fileName: string, quote: string) => {
-          if (!quote || !fileName || fileName === 'unknown') return;
-          const truncated = quote.length > 400 ? quote.slice(0, 400).trim() + '…' : quote;
-          const isDuplicate =
-            existingCitations.some((c) => c.fileName === fileName && c.quote === truncated) ||
-            searchCitations.some((c) => c.fileName === fileName && c.quote === truncated);
-          if (!isDuplicate) searchCitations.push({ fileName, quote: truncated });
-        };
-
-        if (Array.isArray(searchResponse.output)) {
-          for (const item of searchResponse.output) {
-            // Path 1: file_search_call.results (actual retrieved chunks — has `text`)
-            if ((item as any).type === 'file_search_call') {
-              const results = (item as any).results;
-              if (Array.isArray(results)) {
-                for (const result of results) {
-                  addCitation(
-                    (result?.filename || '').trim(),
-                    (result?.text || '').trim(),
-                  );
-                }
-              }
-              continue;
-            }
-            // Path 2: message -> output_text -> annotations (file_citation entries the model cited)
-            // No chunk text in annotations, but the filename is authoritative.
-            if ((item as any).type === 'message' && Array.isArray((item as any).content)) {
-              for (const contentPart of (item as any).content) {
-                if (contentPart?.type !== 'output_text') continue;
-                const annotations = contentPart?.annotations;
-                if (!Array.isArray(annotations)) continue;
-                for (const annotation of annotations) {
-                  if (annotation?.type !== 'file_citation') continue;
-                  const fileName: string = (annotation?.filename || '').trim();
-                  if (!fileName) continue;
-                  // Use the nearby text from the message as the quote.
-                  const fullText: string = (contentPart?.text || '').trim();
-                  const quote = fullText.slice(0, 400).trim();
-                  addCitation(fileName, quote || fileName);
-                }
-              }
-            }
-          }
-        }
-        console.log(
-          `[generateAgenticArticleCore] file_search extracted ${searchCitations.length} citations (sourceExcerpts length: ${sourceExcerpts.length})`,
-        );
-      }
+      const vectorStore = getVectorStoreService();
+      const result = await vectorStore.query({
+        storeId: vectorStoreId,
+        prompt: `Find detailed information about "${nodeLabel}" (${nodeDescription}). Extract relevant passages, examples, and explanations from the source material and quote them.`,
+        model: ARTICLE_SEARCH_MODEL,
+        maxOutputTokens: 8000,
+      });
+      sourceExcerpts = result.output;
+      // Filter out citations already on the article record (the service dedupes against
+      // its own results but doesn't know about the existing record).
+      searchCitations = result.citations.filter((c) =>
+        !existingCitations.some((ec) => ec.fileName === c.fileName && ec.quote === c.quote),
+      );
     }
 
     const allCitations = [...existingCitations, ...searchCitations];
@@ -364,17 +284,8 @@ export async function generateAgenticArticleCore(
       ? buildRefinementPrompt(nodeLabel, nodeDescription, parentMapName, existingArticleContent, refinementInstructions!, sourceExcerpts, allCitations)
       : buildArticlePrompt(nodeLabel, nodeDescription, parentMapName, sourceExcerpts, allCitations);
 
-    const apiKey = process.env.OPENAI_API_KEY || process.env.OPEN_API_KEY;
-    if (!apiKey) throw new Error('OpenAI API key not configured');
-    const openai = new OpenAI({ apiKey });
-
-    const articleResponse = await openai.responses.create({
-      model: ARTICLE_WRITE_MODEL,
-      input: prompt,
-      max_output_tokens: 8000,
-    });
-
-    const articleHtml = articleResponse.output_text || '';
+    const aiService = getAiApiService(ARTICLE_WRITE_MODEL);
+    const { html: articleHtml } = await aiService.generateArticle(prompt);
     if (!articleHtml) throw new Error('AI returned empty article');
 
     // 10. Filter citations to only those actually referenced in the article
