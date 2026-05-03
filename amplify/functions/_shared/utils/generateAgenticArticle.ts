@@ -1,4 +1,10 @@
 import OpenAI from 'openai';
+import { SupportedAiModels } from '../types/aiModels';
+
+// Article generation runs two LLM calls per node: a file_search retrieval pass and a
+// composition pass. Search benefits from the stronger model; composition stays on 5-mini.
+const ARTICLE_SEARCH_MODEL: SupportedAiModels = SupportedAiModels.GPT_5_4_MINI;
+const ARTICLE_WRITE_MODEL: SupportedAiModels = SupportedAiModels.GPT_5_MINI;
 
 export interface SourceCitation {
   fileName: string;
@@ -253,7 +259,7 @@ export async function generateAgenticArticleCore(
       if (apiKey) {
         const openai = new OpenAI({ apiKey });
         const searchResponse = await openai.responses.create({
-          model: 'gpt-5-mini',
+          model: ARTICLE_SEARCH_MODEL,
           input: `Find detailed information about "${nodeLabel}" (${nodeDescription}). Extract relevant passages, examples, and explanations from the source material and quote them.`,
           tools: [{
             type: 'file_search' as any,
@@ -363,7 +369,7 @@ export async function generateAgenticArticleCore(
     const openai = new OpenAI({ apiKey });
 
     const articleResponse = await openai.responses.create({
-      model: 'gpt-5-mini',
+      model: ARTICLE_WRITE_MODEL,
       input: prompt,
       max_output_tokens: 8000,
     });

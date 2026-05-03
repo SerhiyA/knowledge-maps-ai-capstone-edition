@@ -1,6 +1,19 @@
 import type { IAiApiService } from '../types';
 import { createPartFromUri, createUserContent, GoogleGenAI, Type } from '@google/genai';
 
+// Cap reasoning for Gemini calls. The pipeline uses Gemini for structured-judgment tasks
+// (Tier 2 pedagogical eval, Tier 3 source grounding) which don't benefit from extended
+// chain-of-thought. The two Gemini families use different surfaces:
+//   - Gemini 3.x: thinkingConfig.thinkingLevel — string enum 'minimal' | 'low' | 'medium' | 'high'
+//   - Gemini 2.5: thinkingConfig.thinkingBudget — integer token cap (0 disables, -1 auto)
+// SDK 1.16.0 only types thinkingBudget; thinkingLevel is forwarded to the REST API via cast.
+function buildThinkingConfig(model: string): Record<string, unknown> {
+  if (model.startsWith('gemini-3')) {
+    return { thinkingLevel: 'low' };
+  }
+  return { thinkingBudget: 1024 };
+}
+
 export class GeminiFlashLiteService implements IAiApiService {
   private ai: GoogleGenAI;
   private model: string = 'gemini-2.5-flash-lite';
@@ -35,7 +48,10 @@ export class GeminiFlashLiteService implements IAiApiService {
         ...filesPromptsParts,
         { text: prompt },
       ]),
-      config: structuredOutput,
+      config: {
+        ...structuredOutput,
+        thinkingConfig: buildThinkingConfig(this.model) as any,
+      },
     });
 
     let text = (response?.text || '{}').trim();
