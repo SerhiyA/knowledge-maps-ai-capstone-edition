@@ -77,31 +77,24 @@ export const handler = async (event: any): Promise<any> => {
         ),
       );
 
-      for (let j = 0; j < results.length; j++) {
+      // Compose status lines first (sequentially, so the `[i/N]` indices stay in
+      // batch order), then dispatch all writeMessage calls in parallel.
+      const statusLines = results.map((result, j) => {
         completed++;
         const node = batch[j];
-        const result = results[j];
         if (result.status === 'fulfilled' && result.value.success) {
           succeeded++;
-          await writeMessage(
-            sessionId,
-            'assistant',
-            `[${completed}/${total}] ✓ ${node.label}`,
-            'BatchArticleGenerator',
-          );
-        } else {
-          failed++;
-          const errorMessage = result.status === 'fulfilled'
-            ? (result.value.error || 'Unknown error')
-            : (result.reason?.message || String(result.reason));
-          await writeMessage(
-            sessionId,
-            'assistant',
-            `[${completed}/${total}] ✗ ${node.label}: ${errorMessage}`,
-            'BatchArticleGenerator',
-          );
+          return `[${completed}/${total}] ✓ ${node.label}`;
         }
-      }
+        failed++;
+        const errorMessage = result.status === 'fulfilled'
+          ? (result.value.error || 'Unknown error')
+          : (result.reason?.message || String(result.reason));
+        return `[${completed}/${total}] ✗ ${node.label}: ${errorMessage}`;
+      });
+      await Promise.all(
+        statusLines.map((line) => writeMessage(sessionId, 'assistant', line, 'BatchArticleGenerator')),
+      );
     }
 
     await writeMessage(

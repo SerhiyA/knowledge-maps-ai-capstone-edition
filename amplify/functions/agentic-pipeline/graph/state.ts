@@ -41,10 +41,12 @@ export interface Tier3Result {
 
 export interface ValidationResult {
   verdict: 'PASS' | 'PATCH' | 'REJECT_STRUCTURAL' | 'REJECT_QUALITY';
+  // tier1 is null on revalidation paths (after a Patcher run) — Patcher preserves
+  // structure by design, so we skip the structural pass and only re-run tier 2/3.
   tier1: {
     passed: boolean;
     failures: string[];
-  };
+  } | null;
   tier2: {
     scores: {
       propositionQuality: DimensionScore;

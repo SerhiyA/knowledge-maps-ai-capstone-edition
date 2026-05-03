@@ -1,4 +1,5 @@
 import './bootstrap';
+import type { AppSyncIdentityCognito, AppSyncResolverEvent } from 'aws-lambda';
 import { Command } from '@langchain/langgraph';
 import { getAmplifyDataClient } from '../_shared/amplifyData';
 import { updateSessionStatus, writeMessage } from '../_shared/utils/agenticMessages';
@@ -9,6 +10,27 @@ import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorSt
 
 type CompiledGraph = ReturnType<typeof buildPipeline>;
 type ThreadConfig = { configurable: { thread_id: string } };
+
+/**
+ * AppSync mutation arguments for both `startAgenticPipeline` and `continueAgenticPipeline`.
+ * Each invocation supplies a subset; we discriminate by `userMessage` presence at runtime.
+ */
+interface AgenticPipelineArgs {
+  sessionId: string;
+  // Continue payload
+  userMessage?: string;
+  // Start payload
+  topic?: string;
+  courseDescription?: string;
+  focusAreas?: string;
+  audienceInfo?: string;
+  courseId?: string;
+  assetPaths?: string[];
+  parentConceptKey?: string;
+  compositeMapId?: string;
+}
+
+type AgenticPipelineEvent = AppSyncResolverEvent<AgenticPipelineArgs>;
 
 interface StartPipelineArgs {
   sessionId: string;
@@ -37,7 +59,9 @@ async function finalizeSession(
   vectorStoreId: string | null,
 ): Promise<string> {
   const snapshot = await graph.getState(threadConfig);
-  const hasInterrupts = snapshot.tasks?.some((t: any) => t.interrupts?.length > 0);
+  // langgraph's snapshot.tasks is loosely typed; we only care whether any task has
+  // pending interrupts (the human-in-the-loop pause signal).
+  const hasInterrupts = snapshot.tasks?.some((t) => (t.interrupts?.length ?? 0) > 0);
 
   if (hasInterrupts) {
     await updateSessionStatus(sessionId, 'WAITING_FOR_INPUT');
@@ -126,13 +150,24 @@ async function handleStart({
   return finalizeSession(sessionId, graph, threadConfig, vectorStoreId);
 }
 
-export const handler = async (event: any): Promise<any> => {
-  const args = event.arguments;
-  const sessionId = args.sessionId;
-  const userId = (event.identity as any)?.claims?.sub ?? '';
+function extractCognitoSub(identity: AgenticPipelineEvent['identity']): string {
+  // Mutations are gated by `allow.authenticated()` in the schema, so identity should be Cognito.
+  // Other identity types don't carry `claims.sub`; treat anything else as missing identity.
+  if (identity && 'claims' in identity) {
+    const claims = (identity as AppSyncIdentityCognito).claims as { sub?: string };
+    return claims?.sub ?? '';
+  }
+  return '';
+}
+
+export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
+  const { sessionId } = event.arguments;
+  const userId = extractCognitoSub(event.identity);
 
   if (!userId) return JSON.stringify({ error: 'Unauthorized: missing user identity' });
   if (!sessionId) return JSON.stringify({ error: 'sessionId is required' });
+
+  const args = event.arguments;
 
   const checkpointer = new DynamoDBSaver(env.CHECKPOINT_TABLE_NAME);
   const graph = buildPipeline(checkpointer);
@@ -141,6 +176,9 @@ export const handler = async (event: any): Promise<any> => {
     if (args.userMessage) {
       return await handleContinue({ sessionId, userMessage: args.userMessage, graph });
     }
+
+    if (!args.topic) return JSON.stringify({ error: 'topic is required for start' });
+    if (!args.courseId) return JSON.stringify({ error: 'courseId is required for start' });
 
     return await handleStart({
       sessionId,

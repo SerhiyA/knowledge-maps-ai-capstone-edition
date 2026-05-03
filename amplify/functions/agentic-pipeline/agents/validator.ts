@@ -86,11 +86,12 @@ export async function validatorNode(
     await writeMessage(state.sessionId, 'assistant', `Source grounding:\n${tier3Summary}`, 'Validator');
   }
 
-  const tier1Passed = { passed: true, failures: [] };
-
   const result: ValidationResult = {
     verdict,
-    tier1: tier1Passed,
+    // On revalidation we deliberately skipped Tier 1 (Patcher preserves structure).
+    // On a fresh validation, Tier 1 ran and passed — otherwise we'd have returned early
+    // with REJECT_STRUCTURAL above. Reconstruct the passed-record only in that case.
+    tier1: isRevalidation ? null : { passed: true, failures: [] },
     tier2,
     tier3,
   };
