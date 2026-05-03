@@ -1,7 +1,7 @@
 import { runTier1Checks } from '../evaluation/tier1';
 import { runTier2Evaluation } from '../evaluation/tier2';
 import { runTier3Evaluation } from '../evaluation/tier3';
-import { writeMessage } from '../utils/sessionManager';
+import { writeMessage } from '../../_shared/utils/agenticMessages';
 import type { PipelineState, ValidationResult } from '../graph/state';
 
 export async function validatorNode(

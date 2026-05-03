@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { writeMessage } from '../utils/sessionManager';
+import { writeMessage } from '../../_shared/utils/agenticMessages';
 import { buildSourceAnalystPrompt } from '../prompts/sourceAnalystPrompt';
 import { AgenticModels } from '../utils/aiClient';
 import { getVectorStoreService } from '../../_services/vectorStore';

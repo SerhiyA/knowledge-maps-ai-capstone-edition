@@ -1,4 +1,4 @@
-import { writeMessage } from '../utils/sessionManager';
+import { writeMessage } from '../../_shared/utils/agenticMessages';
 import { buildArchitectPrompt } from '../prompts/architectPrompt';
 import { AgenticModels, getAgenticAiService } from '../utils/aiClient';
 import type { PipelineState, GeneratedMap } from '../graph/state';

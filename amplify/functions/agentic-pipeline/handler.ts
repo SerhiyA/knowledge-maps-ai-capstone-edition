@@ -1,17 +1,11 @@
-import { env } from '$amplify/env/agentic-pipeline';
-import { Amplify } from 'aws-amplify';
-import { generateClient } from 'aws-amplify/data';
-import { getAmplifyDataClientConfig } from '@aws-amplify/backend/function/runtime';
+import './bootstrap';
 import { Command } from '@langchain/langgraph';
-import type { Schema } from '../../data/resource';
+import { getAmplifyDataClient } from '../_shared/amplifyData';
+import { updateSessionStatus, writeMessage } from '../_shared/utils/agenticMessages';
+import { env } from '$amplify/env/agentic-pipeline';
 import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
-import { updateSessionStatus, writeMessage } from './utils/sessionManager';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
-
-const { resourceConfig, libraryOptions } = await getAmplifyDataClientConfig(env);
-Amplify.configure(resourceConfig, libraryOptions);
-const client = generateClient<Schema>();
 
 type CompiledGraph = ReturnType<typeof buildPipeline>;
 type ThreadConfig = { configurable: { thread_id: string } };
@@ -66,6 +60,7 @@ async function handleContinue({
   userMessage,
   graph,
 }: ContinuePipelineArgs): Promise<string> {
+  const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
 
@@ -92,8 +87,8 @@ async function handleStart({
 }: StartPipelineArgs): Promise<string> {
   const assetPaths = (rawAssetPaths ?? []).filter((p) => !!p);
 
+  const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
-  
   if (!session) return JSON.stringify({ error: 'Session not found' });
 
   await client.models.AgenticSession.update({

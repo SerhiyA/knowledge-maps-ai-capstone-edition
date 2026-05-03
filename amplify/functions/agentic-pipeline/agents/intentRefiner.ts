@@ -1,4 +1,4 @@
-import { writeMessage } from '../utils/sessionManager';
+import { writeMessage } from '../../_shared/utils/agenticMessages';
 import { parseLlmJson } from '../utils/parseJson';
 import { buildIntentRefinerPrompt } from '../prompts/intentRefinerPrompt';
 import { AgenticModels, getAgenticAiService } from '../utils/aiClient';

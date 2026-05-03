@@ -1,35 +1,12 @@
-import { env } from '$amplify/env/generate-all-articles';
-import { Amplify } from 'aws-amplify';
-import { generateClient } from 'aws-amplify/data';
-import { getAmplifyDataClientConfig } from '@aws-amplify/backend/function/runtime';
-import type { Schema } from '../../data/resource';
+import './bootstrap';
+import { getAmplifyDataClient } from '../_shared/amplifyData';
+import { writeMessage } from '../_shared/utils/agenticMessages';
 import { generateAgenticArticleCore } from '../_shared/utils/generateAgenticArticle';
-
-const { resourceConfig, libraryOptions } = await getAmplifyDataClientConfig(env);
-Amplify.configure(resourceConfig, libraryOptions);
-const client = generateClient<Schema>();
-
-async function writeMessage(
-  sessionId: string,
-  role: 'user' | 'assistant' | 'system',
-  content: string,
-  agentName?: string,
-) {
-  const now = new Date().toISOString();
-  await client.models.AgenticMessage.create({
-    sessionId,
-    role,
-    content,
-    agentName: agentName ?? null,
-    isInterrupt: false,
-    createdAt: now,
-    updatedAt: now,
-  });
-}
 
 export const handler = async (event: any): Promise<any> => {
   const { courseId, compositeMapId, mapId, sessionId, mode } = event.arguments;
   const concurrency = parseInt(process.env.BATCH_ARTICLE_CONCURRENCY || '3', 10);
+  const client = getAmplifyDataClient();
 
   try {
     // 1. Fetch all nodes in the map via the mapId GSI.

@@ -1,9 +1,6 @@
 import { env } from '$amplify/env/agentic-pipeline';
-import { generateClient } from 'aws-amplify/data';
-import type { Schema } from '../../../data/resource';
+import { getAmplifyDataClient } from '../../_shared/amplifyData';
 import { getVectorStoreService } from '../../_services/vectorStore';
-
-const client = generateClient<Schema>();
 
 export type VectorStoreResolution =
   | { kind: 'created'; id: string }
@@ -27,7 +24,7 @@ export async function resolveVectorStore(
     console.log(`[agentic-pipeline] Vector store created: ${id}`);
 
     if (opts.courseId) {
-      await client.models.Course.update({
+      await getAmplifyDataClient().models.Course.update({
         id: opts.courseId,
         vectorStoreId: id,
         updatedAt: new Date().toISOString(),
@@ -63,6 +60,7 @@ async function presignAssetPaths(assetPaths: string[]): Promise<string[]> {
 
 async function lookupCourseVectorStore(compositeMapId: string): Promise<string | null> {
   try {
+    const client = getAmplifyDataClient();
     const { data: compositeMap } = await client.models.CompositeMap.get({ id: compositeMapId });
     if (!compositeMap) return null;
 
