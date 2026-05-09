@@ -205,7 +205,6 @@ export function useAgenticPipeline() {
       ...prev,
       sessionId,
       status: 'running',
-      messages: [...prev.messages, buildLocalMessage(sessionId, 'user', input.instruction)],
     }));
 
     try {

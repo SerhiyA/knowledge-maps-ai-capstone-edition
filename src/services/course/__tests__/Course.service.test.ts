@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
-import { CourseService, computeRevisionPlan } from '../Course.service';
+import { CourseService } from '../Course.service';
 import type { MapNode, MapEdge } from '@/pages/AgenticCourse/components/mapFlowLayout';
 
 interface FakeCalls {
@@ -62,68 +62,87 @@ function fakeClient(opts: { existingNodes?: any[]; existingEdges?: any[]; existi
   };
 }
 
-describe('computeRevisionPlan', () => {
-  it('classifies kept, added, and removed concept keys', () => {
-    const plan = computeRevisionPlan(
-      [
-        { id: 'n1', conceptKey: 'a' },
-        { id: 'n2', conceptKey: 'b' },
-      ],
-      [],
-      [
-        { id: 1, label: 'A', description: '' },        // 'a' kept
-        { id: 2, label: 'C', description: '' },        // 'c' new
-      ],
-      [],
-    );
-    expect(plan.addedNodeKeys).toEqual(['c']);
-    expect(plan.removedNodeKeys).toEqual(['b']);
-    expect(plan.removedNodeDbIdByKey.get('b')).toBe('n2');
-    expect(plan.addedNodeByKey.get('c')).toEqual({ label: 'C', description: '' });
+describe('CourseService.previewRevision', () => {
+  it('returns counts without writing to the DB', async () => {
+    const existingNodes = [
+      { id: 'n1', conceptKey: 'a', label: 'A', description: '', mapId: 'm1' },
+      { id: 'n2', conceptKey: 'gone', label: 'Gone', description: '', mapId: 'm1' },
+    ];
+    const existingArticles = [{ id: 'art1', conceptKey: 'gone', compositeMapId: 'cm1' }];
+    const newNodes: MapNode[] = [{ id: 1, label: 'A', description: '' }];
+    const { client, calls } = fakeClient({ existingNodes, existingArticles });
+    const service = new CourseService(client);
+    const preview = await service.previewRevision({ mapId: 'm1', compositeMapId: 'cm1', nodes: newNodes, edges: [] });
+    expect(preview).toEqual({
+      addedNodes: 0,
+      removedNodes: 1,
+      addedEdges: 0,
+      removedEdges: 0,
+      articlesToDelete: 1,
+    });
+    // Critical: no mutations.
+    expect(calls.nodeDelete).toHaveLength(0);
+    expect(calls.articleDelete).toHaveLength(0);
+    expect(calls.nodeCreate).toHaveLength(0);
+    expect(calls.edgeDelete).toHaveLength(0);
+    expect(calls.edgeCreate).toHaveLength(0);
   });
 
-  it('classifies edge changes by (fromKey, toKey) tuple', () => {
-    const plan = computeRevisionPlan(
-      [
-        { id: 'n1', conceptKey: 'a' },
-        { id: 'n2', conceptKey: 'b' },
-      ],
-      [{ id: 'e1', from: 'a', to: 'b' }],
-      [
-        { id: 1, label: 'A', description: '' },
-        { id: 2, label: 'B', description: '' },
-      ],
-      [{ from: 2, to: 1, label: 'reversed' }],   // tuple (b,a) — different
-    );
-    expect(plan.removedEdgeDbIds).toEqual(['e1']);
-    expect(plan.addedEdges).toEqual([{ fromKey: 'b', toKey: 'a', label: 'reversed' }]);
+  it('returns zero counts when nothing changes', async () => {
+    const existingNodes = [
+      { id: 'n1', conceptKey: 'a', label: 'A', description: '', mapId: 'm1' },
+    ];
+    const newNodes: MapNode[] = [{ id: 1, label: 'A', description: '' }];
+    const { client } = fakeClient({ existingNodes });
+    const service = new CourseService(client);
+    const preview = await service.previewRevision({ mapId: 'm1', compositeMapId: 'cm1', nodes: newNodes, edges: [] });
+    expect(preview).toEqual({
+      addedNodes: 0, removedNodes: 0, addedEdges: 0, removedEdges: 0, articlesToDelete: 0,
+    });
+  });
+});
+
+describe('CourseService.applyRevision integrity check', () => {
+  it('rejects an apply that would create a cycle, before any DB write', async () => {
+    const { client, calls } = fakeClient();
+    const service = new CourseService(client);
+    await expect(
+      service.applyRevision({
+        mapId: 'm1',
+        compositeMapId: 'cm1',
+        nodes: [
+          { id: 1, label: 'A', description: '' },
+          { id: 2, label: 'B', description: '' },
+        ],
+        edges: [
+          { from: 1, to: 2, label: 'has' },
+          { from: 2, to: 1, label: 'cycle' },
+        ],
+      }),
+    ).rejects.toThrow(/integrity.*cycle/i);
+    expect(calls.nodeDelete).toHaveLength(0);
+    expect(calls.nodeCreate).toHaveLength(0);
+    expect(calls.edgeDelete).toHaveLength(0);
+    expect(calls.edgeCreate).toHaveLength(0);
+    expect(calls.articleDelete).toHaveLength(0);
   });
 
-  it('keeps edges whose tuple is unchanged (label drift not tracked)', () => {
-    const plan = computeRevisionPlan(
-      [
-        { id: 'n1', conceptKey: 'a' },
-        { id: 'n2', conceptKey: 'b' },
-      ],
-      [{ id: 'e1', from: 'a', to: 'b' }],
-      [
-        { id: 1, label: 'A', description: '' },
-        { id: 2, label: 'B', description: '' },
-      ],
-      [{ from: 1, to: 2, label: 'new-label' }],   // same tuple
-    );
-    expect(plan.removedEdgeDbIds).toEqual([]);
-    expect(plan.addedEdges).toEqual([]);
-  });
-
-  it('skips new edges whose endpoints reference unknown node ids', () => {
-    const plan = computeRevisionPlan(
-      [],
-      [],
-      [{ id: 1, label: 'A', description: '' }],
-      [{ from: 1, to: 99, label: 'broken' }],   // 99 doesn't exist
-    );
-    expect(plan.addedEdges).toEqual([]);
+  it('rejects a duplicate-concept-key apply before any DB write', async () => {
+    const { client, calls } = fakeClient();
+    const service = new CourseService(client);
+    await expect(
+      service.applyRevision({
+        mapId: 'm1',
+        compositeMapId: 'cm1',
+        nodes: [
+          { id: 1, label: 'Root', description: '' },
+          { id: 2, label: 'Foo Bar', description: '' },
+          { id: 3, label: 'Foo-Bar', description: '' }, // collapses to same key
+        ],
+        edges: [{ from: 1, to: 2, label: 'has' }, { from: 1, to: 3, label: 'has' }],
+      }),
+    ).rejects.toThrow(/integrity.*concept.*key/i);
+    expect(calls.nodeCreate).toHaveLength(0);
   });
 });
 

@@ -3,6 +3,8 @@ import { getUrl, remove, uploadData } from 'aws-amplify/storage';
 import type { Schema } from '../../../amplify/data/resource';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
 import { Logger } from '@/utils/client-logger';
+import { computeRevisionPlan, type RevisionPlan } from './computeRevisionPlan';
+import { validateGraphIntegrity } from './validateGraphIntegrity';
 import type {
   ApplyRevisionInput,
   CourseAsset,
@@ -12,6 +14,7 @@ import type {
   LoadedArticle,
   LoadedMap,
   LoadedMapNode,
+  RevisionPreview,
   SaveChildMapInput,
   SaveResult,
   SaveRootMapInput,
@@ -21,85 +24,6 @@ import type {
 const log = new Logger('CourseService');
 
 type AmplifyClient = ReturnType<typeof generateClient<Schema>>;
-
-// ─── Pure planning types & function ────────────────────────────────────────
-
-interface RevisionPlan {
-  removedNodeKeys: string[];
-  addedNodeKeys: string[];
-  removedEdgeDbIds: string[];
-  addedEdges: Array<{ fromKey: string; toKey: string; label: string }>;
-  removedNodeDbIdByKey: Map<string, string>;
-  addedNodeByKey: Map<string, { label: string; description: string }>;
-}
-
-export function computeRevisionPlan(
-  oldNodes: Array<{ id: string; conceptKey: string }>,
-  oldEdges: Array<{ id: string; from: string; to: string }>,
-  newNodes: Array<{ id: number; label: string; description: string }>,
-  newEdges: Array<{ from: number; to: number; label: string }>,
-): RevisionPlan {
-  const oldKeyToDbId = new Map<string, string>();
-  for (const n of oldNodes) oldKeyToDbId.set(n.conceptKey, n.id);
-
-  const newKeyToNode = new Map<string, { label: string; description: string }>();
-  const intIdToKey = new Map<number, string>();
-  for (const n of newNodes) {
-    const k = nodeLabelToConceptKey(n.label);
-    newKeyToNode.set(k, { label: n.label, description: n.description });
-    intIdToKey.set(n.id, k);
-  }
-
-  const oldKeys = new Set(oldKeyToDbId.keys());
-  const newKeys = new Set(newKeyToNode.keys());
-
-  const removedNodeKeys = [...oldKeys].filter((k) => !newKeys.has(k));
-  const addedNodeKeys = [...newKeys].filter((k) => !oldKeys.has(k));
-
-  const removedNodeDbIdByKey = new Map<string, string>();
-  for (const k of removedNodeKeys) removedNodeDbIdByKey.set(k, oldKeyToDbId.get(k)!);
-
-  const addedNodeByKey = new Map<string, { label: string; description: string }>();
-  for (const k of addedNodeKeys) addedNodeByKey.set(k, newKeyToNode.get(k)!);
-
-  // Edge tuples by (fromKey, toKey).
-  const newEdgeTuples = new Set<string>();
-  for (const e of newEdges) {
-    const fromKey = intIdToKey.get(e.from);
-    const toKey = intIdToKey.get(e.to);
-    if (!fromKey || !toKey) continue;
-    newEdgeTuples.add(`${fromKey}::${toKey}`);
-  }
-
-  const oldTupleToDbId = new Map<string, string>();
-  for (const e of oldEdges) {
-    if (!e.from || !e.to) continue;
-    oldTupleToDbId.set(`${e.from}::${e.to}`, e.id);
-  }
-
-  const removedEdgeDbIds: string[] = [];
-  for (const [tuple, dbId] of oldTupleToDbId) {
-    if (!newEdgeTuples.has(tuple)) removedEdgeDbIds.push(dbId);
-  }
-
-  const addedEdges: Array<{ fromKey: string; toKey: string; label: string }> = [];
-  for (const e of newEdges) {
-    const fromKey = intIdToKey.get(e.from);
-    const toKey = intIdToKey.get(e.to);
-    if (!fromKey || !toKey) continue;
-    if (oldTupleToDbId.has(`${fromKey}::${toKey}`)) continue;
-    addedEdges.push({ fromKey, toKey, label: e.label });
-  }
-
-  return {
-    removedNodeKeys,
-    addedNodeKeys,
-    removedEdgeDbIds,
-    addedEdges,
-    removedNodeDbIdByKey,
-    addedNodeByKey,
-  };
-}
 
 export class CourseService {
   constructor(private client: AmplifyClient = generateClient<Schema>()) {}
@@ -310,7 +234,35 @@ export class CourseService {
     return { courseId: '', compositeMapId, mapId };
   }
 
+  async previewRevision(input: ApplyRevisionInput): Promise<RevisionPreview> {
+    const { mapId, compositeMapId, nodes: newNodes, edges: newEdges } = input;
+    const { oldNodes, oldEdges } = await this.loadCurrentMapState(mapId);
+    const plan = computeRevisionPlan(oldNodes, oldEdges, newNodes, newEdges);
+
+    let articlesToDelete = 0;
+    for (const k of plan.removedNodeKeys) {
+      const { data: arts } = await this.client.models.Article.listArticleByCompositeMapIdAndConceptKey({
+        compositeMapId,
+        conceptKey: { eq: k },
+      });
+      articlesToDelete += (arts ?? []).length;
+    }
+
+    return {
+      addedNodes: plan.addedNodeKeys.length,
+      removedNodes: plan.removedNodeKeys.length,
+      addedEdges: plan.addedEdges.length,
+      removedEdges: plan.removedEdgeDbIds.length,
+      articlesToDelete,
+    };
+  }
+
   async applyRevision(input: ApplyRevisionInput): Promise<{ deletedArticles: number; addedNodes: number; removedNodes: number }> {
+    const integrity = validateGraphIntegrity(input.nodes, input.edges);
+    if (!integrity.valid) {
+      throw new Error(`Map integrity check failed: ${integrity.reasons.join('; ')}`);
+    }
+
     const { mapId, compositeMapId, nodes: newNodes, edges: newEdges } = input;
     const now = new Date().toISOString();
 

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { courseService } from '@/services/course';
-import type { ApplyRevisionInput } from '@/services/course/types';
+import type { ApplyRevisionInput, RevisionPreview } from '@/services/course/types';
 
 interface ApplyResult {
   deletedArticles: number;
@@ -13,21 +13,62 @@ interface UseApplyRevisionArgs {
 }
 
 export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
-  const [isApplying, setIsApplying] = useState(false);
+  const [pendingInput, setPendingInput] = useState<ApplyRevisionInput | null>(null);
+  const [preview, setPreview] = useState<RevisionPreview | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const apply = useCallback(async (input: ApplyRevisionInput) => {
-    setIsApplying(true);
+  // Stage 1: load preview. Short-circuits when there's no impact.
+  const requestApply = useCallback(async (input: ApplyRevisionInput) => {
+    setIsLoading(true);
     setError(null);
     try {
-      const result = await courseService.applyRevision(input);
+      const p = await courseService.previewRevision(input);
+      const noImpact =
+        p.addedNodes === 0 && p.removedNodes === 0 && p.addedEdges === 0 && p.removedEdges === 0;
+      if (noImpact) {
+        const result = await courseService.applyRevision(input);
+        onApplied(result);
+        return;
+      }
+      setPendingInput(input);
+      setPreview(p);
+    } catch (err: any) {
+      setError(err.message || 'Failed to preview revision');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [onApplied]);
+
+  // Stage 2: user confirmed.
+  const confirmApply = useCallback(async () => {
+    if (!pendingInput) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const result = await courseService.applyRevision(pendingInput);
+      setPendingInput(null);
+      setPreview(null);
       onApplied(result);
     } catch (err: any) {
       setError(err.message || 'Failed to apply revision');
     } finally {
-      setIsApplying(false);
+      setIsLoading(false);
     }
-  }, [onApplied]);
+  }, [pendingInput, onApplied]);
 
-  return { apply, isApplying, error };
+  const cancelApply = useCallback(() => {
+    setPendingInput(null);
+    setPreview(null);
+    setError(null);
+  }, []);
+
+  return {
+    requestApply,
+    confirmApply,
+    cancelApply,
+    preview,        // when non-null, the dialog should be shown
+    isLoading,
+    error,
+  };
 }

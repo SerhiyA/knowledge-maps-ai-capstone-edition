@@ -11,6 +11,10 @@ import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 
+// Production knob: revisions per session cap. Tunable here; consider lifting to env if
+// the operator needs to adjust without a redeploy.
+const MAX_REVISIONS_PER_SESSION = 10;
+
 type CompiledGraph = ReturnType<typeof buildPipeline>;
 type CompiledRevisionGraph = ReturnType<typeof buildRevisionPipeline>;
 type AnyCompiledGraph = CompiledGraph | CompiledRevisionGraph;
@@ -119,7 +123,24 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
 
+  // Count user-role messages BEFORE writing this one. Reject if accepting this one
+  // would exceed the cap. This prevents failed pipeline runs from burning slots.
+  const { data: msgs } = await client.models.AgenticMessage.listAgenticMessageBySessionIdAndCreatedAt({
+    sessionId,
+  });
+  const priorUserCount = (msgs ?? []).filter((m: any) => m.role === 'user').length;
+  if (priorUserCount + 1 > MAX_REVISIONS_PER_SESSION) {
+    await writeMessage(
+      sessionId,
+      'system',
+      `Revision limit reached (${MAX_REVISIONS_PER_SESSION} edits per session). Start a new conversation to continue editing.`,
+    );
+    await updateSessionStatus(sessionId, 'COMPLETED');
+    return JSON.stringify({ sessionId, status: 'REJECTED', error: 'revision_limit' });
+  }
+
   await updateSessionStatus(sessionId, 'RUNNING');
+  await writeMessage(sessionId, 'user', instruction);
 
   const previousMap = mapId
     ? await loadSavedMap(client, mapId)

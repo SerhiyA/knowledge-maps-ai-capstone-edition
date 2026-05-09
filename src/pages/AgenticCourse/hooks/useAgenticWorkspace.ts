@@ -17,6 +17,7 @@ import { useChildMapPrepopulation } from './useChildMapPrepopulation';
 import type { ChildMapRouteState } from './useChildMapPrepopulation';
 import { useMapRevisionSession } from './useMapRevisionSession';
 import { useApplyRevision } from './useApplyRevision';
+import { useMapSaveProps } from './useMapSaveProps';
 
 export type { ChildMapRouteState };
 
@@ -54,13 +55,13 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
 
   useChildMapPrepopulation({ courseId, conceptKey, routeState, pipeline, loadedCourse });
 
-  const applyHook = useApplyRevision({
-    onApplied: () => {
-      loadedCourse.refresh();
-      pipeline.reset();
-      revisionSession.reset();
-    },
-  });
+  const onApplied = useCallback(() => {
+    loadedCourse.refresh();
+    pipeline.reset();
+    revisionSession.reset();
+  }, [loadedCourse.refresh, pipeline.reset, revisionSession.reset]);
+
+  const applyHook = useApplyRevision({ onApplied });
 
   const selectedArticle = useSelectedNodeArticle({
     loadedCourse,
@@ -177,7 +178,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   }, [pipeline.resultValidationJson]);
 
   const isViewingExistingMap = loadState.status === 'loaded';
-  const canSave = !isViewingExistingMap && (validation?.verdict === 'PASS' || validation?.verdict === 'PATCH');
+  const canSaveTransient = !isViewingExistingMap && (validation?.verdict === 'PASS' || validation?.verdict === 'PATCH');
   const showGenerateAll = loadState.status === 'loaded';
 
   const selectedDbNode = selectedArticle.selectedDbNode;
@@ -190,36 +191,25 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   const loadedMapId = loadState.status === 'loaded' ? loadState.course.mapId : null;
   const loadedCompositeMapId = loadState.status === 'loaded' ? loadState.course.compositeMapId : null;
 
+  const saveProps = useMapSaveProps({
+    mapData,
+    revisionDraftActive,
+    loadedMapId,
+    loadedCompositeMapId,
+    applyHook,
+    pipeline,
+    revisionSession,
+    canSaveTransient,
+    isChildMapSave: saveMap.isChildMapSave,
+    saveMap,
+  });
+
   const map = {
     map: mapData,
     validation,
     nodeStatuses,
     onNodeClick: sidebarSel.handleNodeClick,
-    save: revisionDraftActive && loadedMapId && loadedCompositeMapId
-      ? {
-          mode: 'apply' as const,
-          label: 'Apply changes',
-          isSaving: applyHook.isApplying,
-          error: applyHook.error,
-          onSave: () => mapData && applyHook.apply({
-            mapId: loadedMapId,
-            compositeMapId: loadedCompositeMapId,
-            nodes: mapData.nodes,
-            edges: mapData.edges,
-          }),
-          onDiscard: () => {
-            pipeline.reset();
-            revisionSession.reset();
-          },
-        }
-      : canSave
-        ? {
-            label: saveMap.isChildMapSave ? 'Save Child Map' : 'Save as Course',
-            isSaving: saveMap.isSaving,
-            error: saveMap.saveError,
-            onSave: () => mapData && saveMap.handleSaveMap(mapData),
-          }
-        : undefined,
+    save: saveProps,
     generateAll: showGenerateAll
       ? {
           isBatchRunning: articles.isBatchRunning,
@@ -271,5 +261,12 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     revisionDraftActive,
     isCourseLoading: loadState.status === 'loading',
     courseError: loadState.status === 'error' ? loadState.error : null,
+    applyDialog: {
+      preview: applyHook.preview,
+      isApplying: applyHook.isLoading,
+      error: applyHook.error,
+      onConfirm: applyHook.confirmApply,
+      onCancel: applyHook.cancelApply,
+    },
   };
 }

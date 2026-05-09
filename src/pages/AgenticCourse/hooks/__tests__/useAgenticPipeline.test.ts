@@ -40,8 +40,10 @@ describe('useAgenticPipeline.reviseMap', () => {
       parentConceptKey: undefined,
       compositeMapId: undefined,
     });
+    // The user message is no longer optimistically appended — it arrives via the AgenticMessage
+    // subscription (mocked here as a no-op). What we DO assert is that the service was called and
+    // status is 'running'.
     expect(result.current.status).toBe('running');
-    expect(result.current.messages.some((m) => m.content === 'rename root to X' && m.role === 'user')).toBe(true);
   });
 
   it('sets error status if the service throws', async () => {

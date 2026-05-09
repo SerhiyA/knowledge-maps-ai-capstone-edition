@@ -93,3 +93,11 @@ export interface ApplyRevisionInput {
   /** Revised edges from the LLM — from/to numeric ids, label. */
   edges: Array<{ from: number; to: number; label: string }>;
 }
+
+export interface RevisionPreview {
+  addedNodes: number;
+  removedNodes: number;
+  addedEdges: number;
+  removedEdges: number;
+  articlesToDelete: number;
+}

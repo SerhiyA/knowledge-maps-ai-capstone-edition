@@ -1,54 +1,79 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-vi.mock('@/services/course', () => ({
-  courseService: {
-    applyRevision: vi.fn(),
-  },
+const { previewRevision, applyRevision } = vi.hoisted(() => ({
+  previewRevision: vi.fn(),
+  applyRevision: vi.fn(),
 }));
 
+vi.mock('@/services/course', () => ({ courseService: { previewRevision, applyRevision } }));
+
 import { useApplyRevision } from '../useApplyRevision';
-import { courseService } from '@/services/course';
 
-const applyRevision = courseService.applyRevision as ReturnType<typeof vi.fn>;
-
-describe('useApplyRevision', () => {
+describe('useApplyRevision (two-stage)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    applyRevision.mockResolvedValue({ deletedArticles: 0, addedNodes: 1, removedNodes: 0 });
+    previewRevision.mockResolvedValue({
+      addedNodes: 1, removedNodes: 0, addedEdges: 0, removedEdges: 0, articlesToDelete: 0,
+    });
+    applyRevision.mockResolvedValue({ addedNodes: 1, removedNodes: 0, deletedArticles: 0 });
   });
 
-  it('calls applyRevision with the input and invokes onApplied with the result', async () => {
+  it('requestApply loads preview and exposes it (does not apply yet)', async () => {
     const onApplied = vi.fn();
     const { result } = renderHook(() => useApplyRevision({ onApplied }));
     await act(async () => {
-      await result.current.apply({
-        mapId: 'm1',
-        compositeMapId: 'cm1',
-        nodes: [{ id: 1, label: 'A', description: '' }],
-        edges: [],
-      });
+      await result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] });
     });
-    expect(applyRevision).toHaveBeenCalledWith({
-      mapId: 'm1',
-      compositeMapId: 'cm1',
-      nodes: [{ id: 1, label: 'A', description: '' }],
-      edges: [],
-    });
-    expect(onApplied).toHaveBeenCalledWith({ deletedArticles: 0, addedNodes: 1, removedNodes: 0 });
-    expect(result.current.error).toBeNull();
-    expect(result.current.isApplying).toBe(false);
-  });
-
-  it('exposes error on service failure and does not call onApplied', async () => {
-    applyRevision.mockRejectedValueOnce(new Error('boom'));
-    const onApplied = vi.fn();
-    const { result } = renderHook(() => useApplyRevision({ onApplied }));
-    await act(async () => {
-      await result.current.apply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] });
-    });
-    expect(result.current.error).toMatch(/boom/);
+    expect(previewRevision).toHaveBeenCalledTimes(1);
+    expect(applyRevision).not.toHaveBeenCalled();
+    expect(result.current.preview).toEqual(expect.objectContaining({ addedNodes: 1 }));
     expect(onApplied).not.toHaveBeenCalled();
-    expect(result.current.isApplying).toBe(false);
+  });
+
+  it('confirmApply executes and calls onApplied', async () => {
+    const onApplied = vi.fn();
+    const { result } = renderHook(() => useApplyRevision({ onApplied }));
+    await act(async () => result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] }));
+    await act(async () => result.current.confirmApply());
+    expect(applyRevision).toHaveBeenCalledTimes(1);
+    expect(onApplied).toHaveBeenCalled();
+    expect(result.current.preview).toBeNull();
+  });
+
+  it('cancelApply clears the pending preview without applying', async () => {
+    const { result } = renderHook(() => useApplyRevision({ onApplied: vi.fn() }));
+    await act(async () => result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] }));
+    act(() => result.current.cancelApply());
+    expect(result.current.preview).toBeNull();
+    expect(applyRevision).not.toHaveBeenCalled();
+  });
+
+  it('short-circuits: no-impact preview applies immediately without showing the dialog', async () => {
+    previewRevision.mockResolvedValueOnce({
+      addedNodes: 0, removedNodes: 0, addedEdges: 0, removedEdges: 0, articlesToDelete: 0,
+    });
+    const onApplied = vi.fn();
+    const { result } = renderHook(() => useApplyRevision({ onApplied }));
+    await act(async () => result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] }));
+    expect(applyRevision).toHaveBeenCalledTimes(1);
+    expect(onApplied).toHaveBeenCalled();
+    expect(result.current.preview).toBeNull();
+  });
+
+  it('exposes error if preview fails', async () => {
+    previewRevision.mockRejectedValueOnce(new Error('preview boom'));
+    const { result } = renderHook(() => useApplyRevision({ onApplied: vi.fn() }));
+    await act(async () => result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] }));
+    expect(result.current.error).toMatch(/preview boom/);
+    expect(applyRevision).not.toHaveBeenCalled();
+  });
+
+  it('exposes error if apply fails after preview succeeded', async () => {
+    applyRevision.mockRejectedValueOnce(new Error('apply boom'));
+    const { result } = renderHook(() => useApplyRevision({ onApplied: vi.fn() }));
+    await act(async () => result.current.requestApply({ mapId: 'm1', compositeMapId: 'cm1', nodes: [], edges: [] }));
+    await act(async () => result.current.confirmApply());
+    expect(result.current.error).toMatch(/apply boom/);
   });
 });

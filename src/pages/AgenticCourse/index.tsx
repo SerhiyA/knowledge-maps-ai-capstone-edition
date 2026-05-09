@@ -6,6 +6,7 @@ import NodeSidebar from './components/NodeSidebar';
 import PdfSidebar from './components/PdfSidebarEmbedPdf';
 import CreateCourseModal from './components/CreateCourseModal';
 import { AgenticWorkspaceLayout } from './components/AgenticWorkspaceLayout';
+import { ApplyRevisionDialog } from './components/ApplyRevisionDialog';
 import { useAgenticWorkspace, type ChildMapRouteState } from './hooks/useAgenticWorkspace';
 
 const AgenticCoursePage = () => {
@@ -21,6 +22,7 @@ const AgenticCoursePage = () => {
   return (
     <div className="h-[calc(100vh-75px)] w-full min-w-0 overflow-hidden">
       <CreateCourseModal {...ws.modal} />
+      <ApplyRevisionDialog {...ws.applyDialog} />
       <NodeSidebar {...ws.sidebar} />
 
       {ws.pdfSidebar && (
