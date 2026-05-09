@@ -33,17 +33,16 @@ const ChatPanel = ({
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background">
       <ChatHeader status={status} hasSession={hasSession} onReset={onReset} />
       <ChatMessageArea messages={messages} />
-      {status !== 'completed' && (
-        <ChatComposer
-          status={status}
-          hasSession={hasSession}
-          attachedFiles={attachedFiles}
-          onAttachFile={onAttachFile}
-          onRemoveFile={onRemoveFile}
-          onSend={onSendMessage}
-          hideAttachment={hideAttachment}
-        />
-      )}
+      <ChatComposer
+        status={status}
+        hasSession={hasSession}
+        attachedFiles={attachedFiles}
+        onAttachFile={onAttachFile}
+        onRemoveFile={onRemoveFile}
+        onSend={onSendMessage}
+        hideAttachment={hideAttachment}
+      />
+
     </div>
   );
 };

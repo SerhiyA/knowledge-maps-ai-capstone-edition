@@ -64,7 +64,20 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   const loadedCourseCompositeMapId = loadState.status === 'loaded' ? loadState.course.compositeMapId : undefined;
 
   const handleSendMessage = useCallback(async (message: string) => {
+    if (pipeline.status === 'running') return;
+
     if (await articles.tryArticleRefinement(message)) return;
+
+    // Story A: completed map + transient session → route to revision instead of continue.
+    if (pipeline.status === 'completed' && pipeline.resultMapJson && effectiveCourseId) {
+      pipeline.reviseMap({
+        courseId: effectiveCourseId,
+        instruction: message,
+        parentConceptKey: conceptKey || undefined,
+        compositeMapId: loadedCourseCompositeMapId,
+      });
+      return;
+    }
 
     if (pipeline.sessionId) {
       pipeline.continuePipeline(message);

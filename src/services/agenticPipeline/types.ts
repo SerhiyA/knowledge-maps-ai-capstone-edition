@@ -47,3 +47,13 @@ export interface GenerateAllArticlesInput {
   sessionId: string;
   mode: 'skip' | 'overwrite';
 }
+
+export interface ReviseMapInput {
+  sessionId: string;
+  courseId: string;
+  instruction: string;
+  parentConceptKey?: string | null;
+  compositeMapId?: string | null;
+}
+
+export type RevisionStrategy = 'patch' | 'regenerate';

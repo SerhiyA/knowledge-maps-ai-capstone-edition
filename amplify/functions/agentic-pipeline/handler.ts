@@ -7,9 +7,13 @@ import { env } from '$amplify/env/agentic-pipeline';
 import { log } from '../_utils/logger';
 import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
+import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
+import { loadTransientMap } from './utils/loadCurrentMap';
 
 type CompiledGraph = ReturnType<typeof buildPipeline>;
+type CompiledRevisionGraph = ReturnType<typeof buildRevisionPipeline>;
+type AnyCompiledGraph = CompiledGraph | CompiledRevisionGraph;
 type ThreadConfig = { configurable: { thread_id: string } };
 
 /**
@@ -20,6 +24,8 @@ interface AgenticPipelineArgs {
   sessionId: string;
   // Continue payload
   userMessage?: string;
+  // Revise payload
+  instruction?: string;
   // Start payload
   topic?: string;
   courseDescription?: string;
@@ -55,7 +61,7 @@ interface ContinuePipelineArgs {
 
 async function finalizeSession(
   sessionId: string,
-  graph: CompiledGraph,
+  graph: AnyCompiledGraph,
   threadConfig: ThreadConfig,
   vectorStoreId: string | null,
 ): Promise<string> {
@@ -95,6 +101,46 @@ async function handleContinue({
   await graph.invoke(new Command({ resume: userMessage }), threadConfig);
 
   return finalizeSession(sessionId, graph, threadConfig, null);
+}
+
+interface ReviseArgs {
+  sessionId: string;
+  instruction: string;
+  courseId: string;
+  parentConceptKey?: string;
+  compositeMapId?: string;
+}
+
+async function handleRevise({ sessionId, instruction, courseId: _courseId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
+  const client = getAmplifyDataClient();
+  const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
+  if (!session) return JSON.stringify({ error: 'Session not found' });
+
+  await updateSessionStatus(sessionId, 'RUNNING');
+
+  const previousMap = loadTransientMap(session);
+
+  const checkpointer = new DynamoDBSaver(env.CHECKPOINT_TABLE_NAME);
+  const graph = buildRevisionPipeline(checkpointer);
+  const threadConfig: ThreadConfig = { configurable: { thread_id: `${session.threadId}_rev_${Date.now()}` } };
+
+  await graph.invoke(
+    {
+      sessionId,
+      userId: session.userId ?? 'local',
+      previousMap,
+      userRevisionInstruction: instruction,
+      parentConceptKey: parentConceptKey ?? null,
+      compositeMapId: compositeMapId ?? null,
+      // Re-seed minimum brief context so userEditPatcher has it.
+      generationBrief: null,
+      vectorStoreId: session.vectorStoreId ?? null,
+      assetPaths: [],
+    },
+    threadConfig,
+  );
+
+  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null);
 }
 
 async function handleStart({
@@ -176,6 +222,16 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
   try {
     if (args.userMessage) {
       return await handleContinue({ sessionId, userMessage: args.userMessage, graph });
+    }
+
+    if (args.instruction) {
+      return await handleRevise({
+        sessionId,
+        instruction: args.instruction,
+        courseId: args.courseId ?? '',
+        parentConceptKey: args.parentConceptKey,
+        compositeMapId: args.compositeMapId,
+      });
     }
 
     if (!args.topic) return JSON.stringify({ error: 'topic is required for start' });

@@ -96,6 +96,8 @@ export function useAgenticPipeline() {
     sessionSubRef.current?.unsubscribe();
     messageSubRef.current?.unsubscribe();
 
+    setState((prev) => ({ ...prev, sessionId }));
+
     sessionSubRef.current = agenticPipelineService.observeSessionStatus(sessionId, (update) => {
       setState((prev) => ({
         ...prev,
@@ -185,6 +187,30 @@ export function useAgenticPipeline() {
     }
   }, []);
 
+  const reviseMap = useCallback(async (input: { courseId: string; instruction: string; parentConceptKey?: string; compositeMapId?: string }) => {
+    setState((prev) => {
+      if (!prev.sessionId) return prev;
+      return {
+        ...prev,
+        status: 'running',
+        messages: [...prev.messages, buildLocalMessage(prev.sessionId, 'user', input.instruction)],
+      };
+    });
+    try {
+      const sessionId = stateRef.current.sessionId;
+      if (!sessionId) return;
+      await agenticPipelineService.reviseMap({
+        sessionId,
+        courseId: input.courseId,
+        instruction: input.instruction,
+        parentConceptKey: input.parentConceptKey,
+        compositeMapId: input.compositeMapId,
+      });
+    } catch (err: any) {
+      setState((prev) => ({ ...prev, status: 'error', error: err.message || 'Failed to revise map' }));
+    }
+  }, []);
+
   const addLocalMessage = useCallback(
     (role: 'user' | 'assistant' | 'system', content: string, agentName?: string) => {
       setState((prev) => ({
@@ -251,6 +277,7 @@ export function useAgenticPipeline() {
     startChildMap,
     startFreeFormChat,
     continuePipeline,
+    reviseMap,
     addLocalMessage,
     attachToSession,
     reset,

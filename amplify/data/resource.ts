@@ -183,6 +183,19 @@ const schema = a
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(agenticPipeline).async()),
 
+    reviseAgenticMap: a
+      .mutation()
+      .arguments({
+        sessionId: a.string().required(),
+        courseId: a.string().required(),
+        instruction: a.string().required(),
+        parentConceptKey: a.string(),
+        compositeMapId: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(agenticPipeline).async()),
+
     generateAgenticArticle: a
       .mutation()
       .arguments({

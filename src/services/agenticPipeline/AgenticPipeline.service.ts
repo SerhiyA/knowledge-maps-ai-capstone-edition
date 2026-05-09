@@ -7,6 +7,7 @@ import type {
   CreateSessionInput,
   GenerateAllArticlesInput,
   GenerateArticleInput,
+  ReviseMapInput,
   SessionStatus,
   SessionUpdate,
   StartMapGenerationInput,
@@ -119,6 +120,16 @@ export class AgenticPipelineService {
       mapId: input.mapId,
       sessionId: input.sessionId,
       mode: input.mode,
+    });
+  }
+
+  async reviseMap(input: ReviseMapInput) {
+    return (this.client.mutations as any).reviseAgenticMap({
+      sessionId: input.sessionId,
+      courseId: input.courseId,
+      instruction: input.instruction,
+      parentConceptKey: input.parentConceptKey ?? null,
+      compositeMapId: input.compositeMapId ?? null,
     });
   }
 }

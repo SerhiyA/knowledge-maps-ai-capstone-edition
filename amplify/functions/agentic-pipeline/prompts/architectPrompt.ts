@@ -1,4 +1,4 @@
-import type { GenerationBrief, SourceAnalysis, ValidationResult } from '../graph/state';
+import type { GeneratedMap, GenerationBrief, SourceAnalysis, ValidationResult } from '../graph/state';
 import { formatArchitectSourceContext, formatRegenerationFeedback } from './shared';
 
 export function buildArchitectPrompt({
@@ -6,11 +6,15 @@ export function buildArchitectPrompt({
   sourceAnalysis,
   parentConceptKey,
   validationResult,
+  previousMap,
+  userRevisionInstruction,
 }: {
   brief: GenerationBrief;
   sourceAnalysis?: SourceAnalysis | null;
   parentConceptKey?: string | null;
   validationResult?: ValidationResult | null;
+  previousMap?: GeneratedMap | null;
+  userRevisionInstruction?: string | null;
 }): string {
   const isChildMap = !!parentConceptKey;
   const nodeCount = isChildMap ? '8-15' : '15-25';
@@ -115,6 +119,10 @@ Respond with ONLY valid JSON in the same format. No markdown, no explanation.`;
     if (feedback) {
       prompt += `\n\n${feedback}`;
     }
+  }
+
+  if (previousMap && userRevisionInstruction) {
+    prompt += `\n\nPREVIOUS MAP (for revision context):\n${JSON.stringify(previousMap, null, 2)}\n\nUSER REVISION INSTRUCTION (must be honored):\n${userRevisionInstruction}\n\nProduce a successor map that respects the instruction. Keep good parts of the previous map where the instruction does not require change.`;
   }
 
   return prompt;

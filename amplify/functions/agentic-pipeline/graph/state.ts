@@ -81,6 +81,21 @@ export interface SourceAnalysis {
   suggestedStructure: string[];
 }
 
+export type RevisionStrategy = 'patch' | 'regenerate';
+
+export interface RevisionPlan {
+  strategy: RevisionStrategy;
+  sourceAnalysisNeeded: boolean;
+  reason: string;
+}
+
+export interface InstructionComplianceResult {
+  followed: boolean;
+  addressed: string[];
+  missing: string[];
+  notes: string;
+}
+
 export const PipelineState = Annotation.Root({
   // Initial request context
   userTopic: Annotation<string>(),
@@ -141,6 +156,24 @@ export const PipelineState = Annotation.Root({
     default: () => null,
   }),
   pendingQuestion: Annotation<string | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+
+  // Revision flow inputs/outputs
+  userRevisionInstruction: Annotation<string | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  previousMap: Annotation<GeneratedMap | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  revisionPlan: Annotation<RevisionPlan | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  instructionCompliance: Annotation<InstructionComplianceResult | null>({
     reducer: (_prev, next) => next,
     default: () => null,
   }),

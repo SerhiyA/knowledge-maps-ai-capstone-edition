@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildArchitectPrompt } from './architectPrompt';
-import { buildIntentRefinerPrompt } from './intentRefinerPrompt';
-import { buildPatchPrompt } from './patcherPrompt';
-import type { GeneratedMap, GenerationBrief, ValidationResult } from '../graph/state';
+import { buildArchitectPrompt } from '.././architectPrompt';
+import { buildIntentRefinerPrompt } from '.././intentRefinerPrompt';
+import { buildPatchPrompt } from '.././patcherPrompt';
+import type { GeneratedMap, GenerationBrief, ValidationResult } from '../../graph/state';
 
 const brief: GenerationBrief = {
   confirmedTopic: 'Distributed Systems',
@@ -81,6 +81,31 @@ describe('agentic prompt builders', () => {
     expect(prompt).toContain("User's original topic: Architecture");
     expect(prompt).toContain('- Software architecture for backend systems');
     expect(prompt).toContain('Do NOT ask for more clarification');
+  });
+});
+
+describe('buildArchitectPrompt — revision context', () => {
+  const previousMap = {
+    nodes: [{ id: 1, label: 'X', description: 'd' }],
+    edges: [],
+  };
+
+  it('includes previousMap and userRevisionInstruction sections when provided', () => {
+    const prompt = buildArchitectPrompt({
+      brief,
+      previousMap,
+      userRevisionInstruction: 'replace the testing branch with deployment',
+    });
+    expect(prompt).toContain('PREVIOUS MAP');
+    expect(prompt).toContain('"label": "X"');
+    expect(prompt).toContain('USER REVISION INSTRUCTION');
+    expect(prompt).toContain('replace the testing branch with deployment');
+  });
+
+  it('omits revision sections when not provided (back-compat with current callers)', () => {
+    const prompt = buildArchitectPrompt({ brief });
+    expect(prompt).not.toContain('PREVIOUS MAP');
+    expect(prompt).not.toContain('USER REVISION INSTRUCTION');
   });
 });
 
