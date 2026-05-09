@@ -6,10 +6,17 @@ const reviseMap = vi.fn();
 const continuePipeline = vi.fn();
 const startFreeFormChat = vi.fn();
 const tryArticleRefinement = vi.fn(async () => false);
+const refineArticleForNode = vi.fn(async () => true);
 const getOrCreateSessionFor = vi.fn(async () => 'rev-session-1');
 const resetRevisionSession = vi.fn();
 const defaultLoadState: LoadCourseState = { status: 'idle' };
 const useLoadCourseMock = vi.fn<() => { state: LoadCourseState; refresh: () => void }>(() => ({ state: defaultLoadState, refresh: vi.fn() }));
+
+// Dynamic sidebar + article mocks so individual tests can simulate "sidebar open with READY article".
+const defaultSidebar = { selectedNode: null as null | { label: string; description?: string }, sidebarOpen: false, setSidebarOpen: vi.fn(), handleNodeClick: vi.fn() };
+const useNodeSidebarSelectionMock = vi.fn(() => defaultSidebar);
+const defaultArticleState = { articleState: { status: 'idle' as 'idle' | 'loading' | 'ready' | 'error' }, selectedDbNode: null };
+const useSelectedNodeArticleMock = vi.fn(() => defaultArticleState);
 
 const defaultPipeline = {
   sessionId: 'session-1' as string | null,
@@ -42,15 +49,16 @@ vi.mock('.././useArticleActions', () => ({
     handleGenerateArticle: vi.fn(),
     handleGenerateAll: vi.fn(),
     tryArticleRefinement,
+    refineArticleForNode,
     resetArticleState: vi.fn(),
   }),
 }));
 vi.mock('.././useLoadCourse', () => ({ useLoadCourse: () => useLoadCourseMock() }));
 vi.mock('.././useCourseCreation', () => ({ useCourseCreation: () => ({ showCreateModal: false, isCreating: false, handleCreateCourse: vi.fn(), createdCourseId: 'c1', uploadedAssetPaths: [] }) }));
-vi.mock('.././useNodeSidebarSelection', () => ({ useNodeSidebarSelection: () => ({ selectedNode: null, sidebarOpen: false, setSidebarOpen: vi.fn(), handleNodeClick: vi.fn() }) }));
+vi.mock('.././useNodeSidebarSelection', () => ({ useNodeSidebarSelection: () => useNodeSidebarSelectionMock() }));
 vi.mock('.././usePdfSidebar', () => ({ usePdfSidebar: () => ({ pdfSidebarProps: undefined, handleCitationClick: vi.fn() }) }));
 vi.mock('.././useSaveMap', () => ({ useSaveMap: () => ({ isSaving: false, saveError: null, isChildMapSave: false, handleSaveMap: vi.fn() }) }));
-vi.mock('.././useSelectedNodeArticle', () => ({ useSelectedNodeArticle: () => ({ articleState: { status: 'idle' }, selectedDbNode: null }) }));
+vi.mock('.././useSelectedNodeArticle', () => ({ useSelectedNodeArticle: () => useSelectedNodeArticleMock() }));
 vi.mock('.././useChildMapPrepopulation', () => ({ useChildMapPrepopulation: vi.fn() }));
 vi.mock('.././useMapRevisionSession', () => ({
   useMapRevisionSession: () => ({ getOrCreateSessionFor, reset: resetRevisionSession }),
@@ -70,7 +78,10 @@ describe('useAgenticWorkspace.handleSendMessage routing', () => {
     vi.clearAllMocks();
     useAgenticPipelineMock.mockImplementation(() => defaultPipeline);
     useLoadCourseMock.mockImplementation(() => ({ state: defaultLoadState, refresh: vi.fn() }));
+    useNodeSidebarSelectionMock.mockImplementation(() => defaultSidebar);
+    useSelectedNodeArticleMock.mockImplementation(() => defaultArticleState);
     tryArticleRefinement.mockImplementation(async () => false);
+    refineArticleForNode.mockImplementation(async () => true);
   });
 
   it('calls reviseMap when status is completed and a result map exists', async () => {
@@ -81,11 +92,39 @@ describe('useAgenticWorkspace.handleSendMessage routing', () => {
     expect(startFreeFormChat).not.toHaveBeenCalled();
   });
 
-  it('lets article refinement intercept first', async () => {
-    tryArticleRefinement.mockResolvedValueOnce(true);
+  it('routes to article refinement when sidebar is open with a READY article (overrides map context)', async () => {
+    useNodeSidebarSelectionMock.mockImplementation(() => ({
+      ...defaultSidebar,
+      sidebarOpen: true,
+      selectedNode: { label: 'Ethics', description: 'd' },
+    }));
+    useSelectedNodeArticleMock.mockImplementation(() => ({
+      articleState: { status: 'ready' as const },
+      selectedDbNode: null,
+    }));
     const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
-    await act(async () => result.current.chat.onSendMessage('refine the article'));
+    await act(async () => result.current.chat.onSendMessage('refine this article'));
+    expect(refineArticleForNode).toHaveBeenCalledWith({ label: 'Ethics', description: 'd' }, 'refine this article');
     expect(reviseMap).not.toHaveBeenCalled();
+  });
+
+  it('exposes composerDisabled when sidebar is open but article is not READY', async () => {
+    useNodeSidebarSelectionMock.mockImplementation(() => ({
+      ...defaultSidebar,
+      sidebarOpen: true,
+      selectedNode: { label: 'Ethics' },
+    }));
+    useSelectedNodeArticleMock.mockImplementation(() => ({
+      articleState: { status: 'idle' as const },
+      selectedDbNode: null,
+    }));
+    const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+    expect(result.current.chat.composerDisabled).toBe(true);
+  });
+
+  it('composerDisabled is false when sidebar is closed (map context, free to type)', async () => {
+    const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+    expect(result.current.chat.composerDisabled).toBe(false);
   });
 
   it('ignores messages while the pipeline is running', async () => {

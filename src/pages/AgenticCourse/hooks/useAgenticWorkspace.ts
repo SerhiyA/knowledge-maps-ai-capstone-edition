@@ -86,10 +86,22 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
 
   const loadedCourseCompositeMapId = loadState.status === 'loaded' ? loadState.course.compositeMapId : undefined;
 
+  // Sidebar state is the SOLE signal of context: open + READY article = article mode;
+  // anything else = map mode. This rule survives reloads because it depends only on
+  // current UI state, not on transient React caches.
+  const articleSidebarReady =
+    sidebarSel.sidebarOpen
+    && !!sidebarSel.selectedNode
+    && selectedArticle.articleState.status === 'ready';
+
   const handleSendMessage = useCallback(async (message: string) => {
     if (pipeline.status === 'running') return;
 
-    if (await articles.tryArticleRefinement(message)) return;
+    // Article context — sidebar open with a READY article. All other cases fall through
+    // to map context.
+    if (articleSidebarReady && sidebarSel.selectedNode) {
+      if (await articles.refineArticleForNode(sidebarSel.selectedNode, message)) return;
+    }
 
     // Story A: completed map + transient session → route to revision instead of continue.
     if (pipeline.status === 'completed' && pipeline.resultMapJson && effectiveCourseId) {
@@ -128,7 +140,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
       parentConceptKey: conceptKey || undefined,
       compositeMapId: loadedCourseCompositeMapId,
     });
-  }, [articles, pipeline, effectiveCourseId, conceptKey, loadedCourseCompositeMapId, loadState, revisionSession]);
+  }, [articles, pipeline, effectiveCourseId, conceptKey, loadedCourseCompositeMapId, loadState, revisionSession, articleSidebarReady, sidebarSel.selectedNode]);
 
   const handleReset = useCallback(() => {
     pipeline.reset();
@@ -226,6 +238,14 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
       : undefined,
   };
 
+  // Composer is disabled when the sidebar is open with a selected node but no READY
+  // article — chat has no actionable target in that state. (When the sidebar is closed,
+  // we're in map context and the composer is enabled.)
+  const composerDisabled =
+    sidebarSel.sidebarOpen
+    && !!sidebarSel.selectedNode
+    && selectedArticle.articleState.status !== 'ready';
+
   const chat = {
     messages: pipeline.messages,
     status: pipeline.status,
@@ -236,6 +256,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     onAttachFile: pipeline.attachFile,
     onRemoveFile: pipeline.removeFile,
     hideAttachment: !conceptKey,
+    composerDisabled,
   };
 
   const modal = {

@@ -16,6 +16,7 @@ interface ChatPanelProps {
   onAttachFile: (file: File) => void;
   onRemoveFile: (index: number) => void;
   hideAttachment?: boolean;
+  composerDisabled?: boolean;
 }
 
 const ChatPanel = ({
@@ -28,6 +29,7 @@ const ChatPanel = ({
   onAttachFile,
   onRemoveFile,
   hideAttachment,
+  composerDisabled,
 }: ChatPanelProps) => {
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background">
@@ -41,6 +43,7 @@ const ChatPanel = ({
         onRemoveFile={onRemoveFile}
         onSend={onSendMessage}
         hideAttachment={hideAttachment}
+        composerDisabled={composerDisabled}
       />
 
     </div>
@@ -101,6 +104,7 @@ interface ChatComposerProps {
   onRemoveFile: (index: number) => void;
   onSend: (message: string) => void;
   hideAttachment?: boolean;
+  composerDisabled?: boolean;
 }
 
 function ChatComposer({
@@ -111,12 +115,14 @@ function ChatComposer({
   onRemoveFile,
   onSend,
   hideAttachment,
+  composerDisabled,
 }: ChatComposerProps) {
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isLoading = status === 'running';
+  const disabled = isLoading || !!composerDisabled;
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -140,11 +146,12 @@ function ChatComposer({
   };
 
   const placeholder =
-    status === 'waiting_for_input' ? 'Type your answer...'
+    composerDisabled               ? 'Open a node with an article to chat about it, or close the sidebar to edit the map.'
+    : status === 'waiting_for_input' ? 'Type your answer...'
     : hasSession                   ? 'Send a follow-up message...'
     :                                'Describe your concept map...';
 
-  const canSend = input.trim().length > 0 && !isLoading;
+  const canSend = input.trim().length > 0 && !disabled;
 
   return (
     <div className="shrink-0 p-4">
@@ -156,7 +163,7 @@ function ChatComposer({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           rows={1}
-          disabled={isLoading}
+          disabled={disabled}
         />
         <AttachedFilesChips files={attachedFiles} onRemove={onRemoveFile} />
         <div className="flex items-center justify-between pt-2">
@@ -177,7 +184,7 @@ function ChatComposer({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
-              disabled={isLoading}
+              disabled={disabled}
             >
               <Paperclip className="h-4 w-4" />
             </Button>

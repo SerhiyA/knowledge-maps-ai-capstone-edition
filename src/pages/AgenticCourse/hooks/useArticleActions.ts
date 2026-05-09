@@ -128,6 +128,39 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
     return true;
   }, [pendingArticleRefinement, loadedCourse.state, pipeline, getOrCreateSessionId]);
 
+  /**
+   * Route a chat message to article refinement for the given node, regardless of whether
+   * `pendingArticleRefinement` is set. Used when the article sidebar is open — sidebar state
+   * is the durable signal of "we're working on this article", surviving page reload.
+   * Returns true on success (so caller can `if (await ...) return;`), false if course not loaded
+   * or the node can't be resolved.
+   */
+  const refineArticleForNode = useCallback(async (node: SelectedNode, message: string): Promise<boolean> => {
+    if (loadedCourse.state.status !== 'loaded') return false;
+    const courseData = loadedCourse.state.course;
+    const dbNode = courseData.nodes.find((n) => n.label === node.label);
+    if (!dbNode) return false;
+
+    pipeline.addLocalMessage('user', message);
+    try {
+      const sessionId = await getOrCreateSessionId();
+      await agenticPipelineService.generateArticle({
+        courseId: courseData.courseId,
+        compositeMapId: courseData.compositeMapId,
+        nodeId: dbNode.id,
+        nodeConceptKey: dbNode.conceptKey,
+        sessionId,
+        refinementInstructions: message,
+      });
+      // Intentionally do NOT cache into pendingArticleRefinement. Article context is
+      // governed entirely by sidebar state — once the user closes the sidebar, the next
+      // chat message must route to map context, not stick to the last article.
+    } catch (err: any) {
+      pipeline.addLocalMessage('system', `Failed to refine article: ${err.message || 'Unknown error'}`, 'ArticleGenerator');
+    }
+    return true;
+  }, [loadedCourse.state, pipeline, getOrCreateSessionId]);
+
   const resetArticleState = useCallback(() => {
     setPendingArticleRefinement(null);
     articleSessionRef.current = null;
@@ -138,6 +171,7 @@ export function useArticleActions({ pipeline, loadedCourse }: UseArticleActionsA
     handleGenerateArticle,
     handleGenerateAll,
     tryArticleRefinement,
+    refineArticleForNode,
     resetArticleState,
   };
 }

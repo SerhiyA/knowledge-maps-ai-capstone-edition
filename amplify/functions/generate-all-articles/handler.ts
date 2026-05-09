@@ -1,6 +1,6 @@
 import './bootstrap';
 import { getAmplifyDataClient } from '../_shared/amplifyData';
-import { writeMessage } from '../_shared/utils/agenticMessages';
+import { updateSessionStatus, writeMessage } from '../_shared/utils/agenticMessages';
 import { generateAgenticArticleCore } from '../_shared/utils/generateAgenticArticle';
 import { log } from '../_utils/logger';
 
@@ -47,6 +47,7 @@ export const handler = async (event: any): Promise<any> => {
         : `No articles to generate. Status breakdown: ${JSON.stringify(statusCounts)}. All nodes are READY or in GENERATING state.`;
       await writeMessage(sessionId, 'assistant', reason, 'BatchArticleGenerator');
       await writeMessage(sessionId, 'assistant', 'Batch complete: 0 succeeded, 0 failed.', 'BatchArticleGenerator');
+      if (sessionId) await updateSessionStatus(sessionId, 'COMPLETED').catch(() => {});
       return JSON.stringify({ success: true, total: 0, succeeded: 0, failed: 0 });
     }
 
@@ -105,6 +106,7 @@ export const handler = async (event: any): Promise<any> => {
       'BatchArticleGenerator',
     );
 
+    if (sessionId) await updateSessionStatus(sessionId, 'COMPLETED').catch(() => {});
     return JSON.stringify({ success: true, total, succeeded, failed });
   } catch (error: any) {
     log.error('[generate-all-articles] Error:', error);
@@ -116,6 +118,7 @@ export const handler = async (event: any): Promise<any> => {
         `Batch article generation failed: ${message}`,
         'BatchArticleGenerator',
       ).catch(() => {});
+      await updateSessionStatus(sessionId, 'ERROR', { statusMessage: message }).catch(() => {});
     }
     return JSON.stringify({ success: false, error: message });
   }
