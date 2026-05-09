@@ -4,6 +4,7 @@ import type { Schema } from '../../../amplify/data/resource';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
 import { Logger } from '@/utils/client-logger';
 import type {
+  ApplyRevisionInput,
   CourseAsset,
   CreateCourseInput,
   GeneratedEdge,
@@ -20,6 +21,85 @@ import type {
 const log = new Logger('CourseService');
 
 type AmplifyClient = ReturnType<typeof generateClient<Schema>>;
+
+// ─── Pure planning types & function ────────────────────────────────────────
+
+interface RevisionPlan {
+  removedNodeKeys: string[];
+  addedNodeKeys: string[];
+  removedEdgeDbIds: string[];
+  addedEdges: Array<{ fromKey: string; toKey: string; label: string }>;
+  removedNodeDbIdByKey: Map<string, string>;
+  addedNodeByKey: Map<string, { label: string; description: string }>;
+}
+
+export function computeRevisionPlan(
+  oldNodes: Array<{ id: string; conceptKey: string }>,
+  oldEdges: Array<{ id: string; from: string; to: string }>,
+  newNodes: Array<{ id: number; label: string; description: string }>,
+  newEdges: Array<{ from: number; to: number; label: string }>,
+): RevisionPlan {
+  const oldKeyToDbId = new Map<string, string>();
+  for (const n of oldNodes) oldKeyToDbId.set(n.conceptKey, n.id);
+
+  const newKeyToNode = new Map<string, { label: string; description: string }>();
+  const intIdToKey = new Map<number, string>();
+  for (const n of newNodes) {
+    const k = nodeLabelToConceptKey(n.label);
+    newKeyToNode.set(k, { label: n.label, description: n.description });
+    intIdToKey.set(n.id, k);
+  }
+
+  const oldKeys = new Set(oldKeyToDbId.keys());
+  const newKeys = new Set(newKeyToNode.keys());
+
+  const removedNodeKeys = [...oldKeys].filter((k) => !newKeys.has(k));
+  const addedNodeKeys = [...newKeys].filter((k) => !oldKeys.has(k));
+
+  const removedNodeDbIdByKey = new Map<string, string>();
+  for (const k of removedNodeKeys) removedNodeDbIdByKey.set(k, oldKeyToDbId.get(k)!);
+
+  const addedNodeByKey = new Map<string, { label: string; description: string }>();
+  for (const k of addedNodeKeys) addedNodeByKey.set(k, newKeyToNode.get(k)!);
+
+  // Edge tuples by (fromKey, toKey).
+  const newEdgeTuples = new Set<string>();
+  for (const e of newEdges) {
+    const fromKey = intIdToKey.get(e.from);
+    const toKey = intIdToKey.get(e.to);
+    if (!fromKey || !toKey) continue;
+    newEdgeTuples.add(`${fromKey}::${toKey}`);
+  }
+
+  const oldTupleToDbId = new Map<string, string>();
+  for (const e of oldEdges) {
+    if (!e.from || !e.to) continue;
+    oldTupleToDbId.set(`${e.from}::${e.to}`, e.id);
+  }
+
+  const removedEdgeDbIds: string[] = [];
+  for (const [tuple, dbId] of oldTupleToDbId) {
+    if (!newEdgeTuples.has(tuple)) removedEdgeDbIds.push(dbId);
+  }
+
+  const addedEdges: Array<{ fromKey: string; toKey: string; label: string }> = [];
+  for (const e of newEdges) {
+    const fromKey = intIdToKey.get(e.from);
+    const toKey = intIdToKey.get(e.to);
+    if (!fromKey || !toKey) continue;
+    if (oldTupleToDbId.has(`${fromKey}::${toKey}`)) continue;
+    addedEdges.push({ fromKey, toKey, label: e.label });
+  }
+
+  return {
+    removedNodeKeys,
+    addedNodeKeys,
+    removedEdgeDbIds,
+    addedEdges,
+    removedNodeDbIdByKey,
+    addedNodeByKey,
+  };
+}
 
 export class CourseService {
   constructor(private client: AmplifyClient = generateClient<Schema>()) {}
@@ -228,6 +308,93 @@ export class CourseService {
     }
 
     return { courseId: '', compositeMapId, mapId };
+  }
+
+  async applyRevision(input: ApplyRevisionInput): Promise<{ deletedArticles: number; addedNodes: number; removedNodes: number }> {
+    const { mapId, compositeMapId, nodes: newNodes, edges: newEdges } = input;
+    const now = new Date().toISOString();
+
+    const { oldNodes, oldEdges } = await this.loadCurrentMapState(mapId);
+    const plan = computeRevisionPlan(oldNodes, oldEdges, newNodes, newEdges);
+    const deletedArticles = await this.executeRevisionPlan(plan, { mapId, compositeMapId, now });
+
+    return {
+      deletedArticles,
+      addedNodes: plan.addedNodeKeys.length,
+      removedNodes: plan.removedNodeKeys.length,
+    };
+  }
+
+  private async loadCurrentMapState(mapId: string): Promise<{ oldNodes: any[]; oldEdges: any[] }> {
+    const oldNodes: any[] = [];
+    let nextToken: string | null | undefined;
+    do {
+      const page = await this.client.models.Node.listNodeByMapId({ mapId }, { nextToken } as any);
+      oldNodes.push(...((page as any).data ?? []));
+      nextToken = (page as any).nextToken;
+    } while (nextToken);
+    const { data: mapWithEdges } = await this.client.models.Map.get(
+      { id: mapId },
+      { selectionSet: ['edges.*', 'id'] } as any,
+    );
+    return { oldNodes, oldEdges: (mapWithEdges as any)?.edges ?? [] };
+  }
+
+  private async executeRevisionPlan(
+    plan: RevisionPlan,
+    ctx: { mapId: string; compositeMapId: string; now: string },
+  ): Promise<number> {
+    let deletedArticles = 0;
+
+    // 1. Removals: cascade-delete articles, then nodes.
+    for (const k of plan.removedNodeKeys) {
+      const { data: arts } = await this.client.models.Article.listArticleByCompositeMapIdAndConceptKey({
+        compositeMapId: ctx.compositeMapId,
+        conceptKey: { eq: k },
+      });
+      for (const a of (arts ?? []) as any[]) {
+        await this.client.models.Article.delete({ id: a.id });
+        deletedArticles++;
+      }
+      const dbId = plan.removedNodeDbIdByKey.get(k);
+      if (dbId) await this.client.models.Node.delete({ id: dbId });
+    }
+
+    // 2. Additions: insert nodes.
+    for (const k of plan.addedNodeKeys) {
+      const n = plan.addedNodeByKey.get(k)!;
+      await this.client.models.Node.create({
+        mapId: ctx.mapId,
+        compositeMapId: ctx.compositeMapId,
+        conceptKey: k,
+        label: n.label,
+        description: n.description,
+        articleStatus: 'EMPTY',
+        childMapStatus: 'EMPTY',
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      } as any);
+    }
+
+    // 3. Edge removals.
+    for (const dbId of plan.removedEdgeDbIds) {
+      await this.client.models.Edge.delete({ id: dbId });
+    }
+
+    // 4. Edge additions.
+    for (const e of plan.addedEdges) {
+      await this.client.models.Edge.create({
+        mapId: ctx.mapId,
+        compositeMapId: ctx.compositeMapId,
+        from: e.fromKey,
+        to: e.toKey,
+        label: e.label,
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      } as any);
+    }
+
+    return deletedArticles;
   }
 
   // ─── Deletes (cascade) ─────────────────────────────────────────────

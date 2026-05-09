@@ -54,4 +54,38 @@ describe('useAgenticPipeline.reviseMap', () => {
     expect(result.current.status).toBe('error');
     expect(result.current.error).toMatch(/boom/);
   });
+
+  it('forwards mapId to the service for saved-map revisions', async () => {
+    const { result } = renderHook(() => useAgenticPipeline());
+    await act(async () => result.current.attachToSession('session-1'));
+    await act(async () => {
+      await result.current.reviseMap({
+        courseId: 'c1',
+        instruction: 'rename root',
+        mapId: 'map-99',
+      });
+    });
+    expect(agenticPipelineService.reviseMap).toHaveBeenCalledWith(
+      expect.objectContaining({ mapId: 'map-99' }),
+    );
+  });
+
+  it('uses sessionIdOverride when provided (Story B path — fresh session not yet in stateRef)', async () => {
+    const { result } = renderHook(() => useAgenticPipeline());
+    // NOTE: do NOT call attachToSession. Simulate Story B where the session was just
+    // created on the fly and the override is the only way to know its id.
+    await act(async () => {
+      await result.current.reviseMap({
+        sessionIdOverride: 'fresh-session-99',
+        courseId: 'c1',
+        instruction: 'rename root',
+        mapId: 'map-99',
+      });
+    });
+    expect(agenticPipelineService.reviseMap).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'fresh-session-99',
+      mapId: 'map-99',
+    }));
+    expect(result.current.status).toBe('running');
+  });
 });

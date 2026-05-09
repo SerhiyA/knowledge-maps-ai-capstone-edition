@@ -84,3 +84,12 @@ export interface LoadedArticle {
   content: string;
   citations: SourceCitation[];
 }
+
+export interface ApplyRevisionInput {
+  mapId: string;
+  compositeMapId: string;
+  /** Revised nodes from the LLM — numeric ids, labels, descriptions. */
+  nodes: Array<{ id: number; label: string; description: string }>;
+  /** Revised edges from the LLM — from/to numeric ids, label. */
+  edges: Array<{ from: number; to: number; label: string }>;
+}

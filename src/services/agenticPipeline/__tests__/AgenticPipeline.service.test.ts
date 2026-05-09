@@ -20,8 +20,26 @@ describe('AgenticPipelineService.reviseMap', () => {
       sessionId: 's1',
       courseId: 'c1',
       instruction: 'add a node X',
+      mapId: null,
       parentConceptKey: null,
       compositeMapId: 'cm1',
     });
+  });
+
+  it('forwards mapId when provided (saved-map revision)', async () => {
+    const reviseAgenticMap = vi.fn(async () => ({ data: 'ok' }));
+    const fakeClient = { mutations: { reviseAgenticMap } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.reviseMap({
+      sessionId: 's1',
+      courseId: 'c1',
+      instruction: 'rename root',
+      mapId: 'map-123',
+    });
+
+    expect(reviseAgenticMap).toHaveBeenCalledWith(expect.objectContaining({
+      mapId: 'map-123',
+    }));
   });
 });

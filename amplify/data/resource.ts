@@ -191,6 +191,7 @@ const schema = a
         instruction: a.string().required(),
         parentConceptKey: a.string(),
         compositeMapId: a.string(),
+        mapId: a.string(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.authenticated()])

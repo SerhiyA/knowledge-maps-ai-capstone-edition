@@ -1,16 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import type { LoadCourseState } from '../useLoadCourse';
 
 const reviseMap = vi.fn();
 const continuePipeline = vi.fn();
 const startFreeFormChat = vi.fn();
 const tryArticleRefinement = vi.fn(async () => false);
+const getOrCreateSessionFor = vi.fn(async () => 'rev-session-1');
+const resetRevisionSession = vi.fn();
+const defaultLoadState: LoadCourseState = { status: 'idle' };
+const useLoadCourseMock = vi.fn<() => { state: LoadCourseState; refresh: () => void }>(() => ({ state: defaultLoadState, refresh: vi.fn() }));
 
 const defaultPipeline = {
-  sessionId: 'session-1',
+  sessionId: 'session-1' as string | null,
   status: 'completed' as 'completed' | 'running' | 'idle' | 'error' | 'waiting_for_input',
   messages: [],
-  resultMapJson: JSON.stringify({ nodes: [], edges: [] }),
+  resultMapJson: JSON.stringify({ nodes: [], edges: [] }) as string | null,
   resultValidationJson: null,
   vectorStoreId: null,
   error: null,
@@ -40,13 +45,21 @@ vi.mock('.././useArticleActions', () => ({
     resetArticleState: vi.fn(),
   }),
 }));
-vi.mock('.././useLoadCourse', () => ({ useLoadCourse: () => ({ state: { status: 'idle' }, refresh: vi.fn() }) }));
+vi.mock('.././useLoadCourse', () => ({ useLoadCourse: () => useLoadCourseMock() }));
 vi.mock('.././useCourseCreation', () => ({ useCourseCreation: () => ({ showCreateModal: false, isCreating: false, handleCreateCourse: vi.fn(), createdCourseId: 'c1', uploadedAssetPaths: [] }) }));
 vi.mock('.././useNodeSidebarSelection', () => ({ useNodeSidebarSelection: () => ({ selectedNode: null, sidebarOpen: false, setSidebarOpen: vi.fn(), handleNodeClick: vi.fn() }) }));
 vi.mock('.././usePdfSidebar', () => ({ usePdfSidebar: () => ({ pdfSidebarProps: undefined, handleCitationClick: vi.fn() }) }));
 vi.mock('.././useSaveMap', () => ({ useSaveMap: () => ({ isSaving: false, saveError: null, isChildMapSave: false, handleSaveMap: vi.fn() }) }));
 vi.mock('.././useSelectedNodeArticle', () => ({ useSelectedNodeArticle: () => ({ articleState: { status: 'idle' }, selectedDbNode: null }) }));
 vi.mock('.././useChildMapPrepopulation', () => ({ useChildMapPrepopulation: vi.fn() }));
+vi.mock('.././useMapRevisionSession', () => ({
+  useMapRevisionSession: () => ({ getOrCreateSessionFor, reset: resetRevisionSession }),
+}));
+
+const applyHookApply = vi.fn();
+vi.mock('../useApplyRevision', () => ({
+  useApplyRevision: () => ({ apply: applyHookApply, isApplying: false, error: null }),
+}));
 
 import { useAgenticWorkspace } from '.././useAgenticWorkspace';
 
@@ -54,6 +67,7 @@ describe('useAgenticWorkspace.handleSendMessage routing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAgenticPipelineMock.mockImplementation(() => defaultPipeline);
+    useLoadCourseMock.mockImplementation(() => ({ state: defaultLoadState, refresh: vi.fn() }));
     tryArticleRefinement.mockImplementation(async () => false);
   });
 
@@ -79,5 +93,74 @@ describe('useAgenticWorkspace.handleSendMessage routing', () => {
     expect(reviseMap).not.toHaveBeenCalled();
     expect(continuePipeline).not.toHaveBeenCalled();
     expect(startFreeFormChat).not.toHaveBeenCalled();
+  });
+
+  it('routes saved-map edits through the revision session', async () => {
+    useLoadCourseMock.mockImplementation(() => ({
+      state: {
+        status: 'loaded' as const,
+        course: { courseId: 'c1', compositeMapId: 'cm1', mapId: 'map-99', nodes: [], edges: [] } as any,
+      },
+      refresh: vi.fn(),
+    }));
+    useAgenticPipelineMock.mockImplementation(() => ({
+      ...defaultPipeline,
+      sessionId: null,
+      status: 'idle' as const,
+      resultMapJson: null,
+    }));
+
+    const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+    await act(async () => result.current.chat.onSendMessage('rename root'));
+
+    expect(getOrCreateSessionFor).toHaveBeenCalledWith('map-99');
+    expect(reviseMap).toHaveBeenCalledWith(expect.objectContaining({
+      sessionIdOverride: 'rev-session-1',
+      courseId: 'c1',
+      instruction: 'rename root',
+      mapId: 'map-99',
+      compositeMapId: 'cm1',
+    }));
+    expect(startFreeFormChat).not.toHaveBeenCalled();
+  });
+
+  it('exposes revisionDraftActive and prefers pipelineMap when a saved-map draft exists', async () => {
+    useLoadCourseMock.mockImplementation(() => ({
+      state: {
+        status: 'loaded' as const,
+        course: { courseId: 'c1', compositeMapId: 'cm1', mapId: 'map-99', nodes: [], edges: [] } as any,
+      },
+      refresh: vi.fn(),
+    }));
+    useAgenticPipelineMock.mockImplementation(() => ({
+      ...defaultPipeline,
+      sessionId: 'rev-session-1',
+      status: 'completed' as const,
+      resultMapJson: JSON.stringify({ nodes: [{ id: 1, label: 'New Root', description: '' }], edges: [] }),
+    }));
+    const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+    expect(result.current.revisionDraftActive).toBe(true);
+    expect(result.current.map.map?.nodes[0].label).toBe('New Root');
+  });
+
+  it('exposes save with mode=apply when a saved-map draft exists', async () => {
+    useLoadCourseMock.mockImplementation(() => ({
+      state: {
+        status: 'loaded' as const,
+        course: { courseId: 'c1', compositeMapId: 'cm1', mapId: 'map-99', nodes: [], edges: [] } as any,
+      },
+      refresh: vi.fn(),
+    }));
+    useAgenticPipelineMock.mockImplementation(() => ({
+      ...defaultPipeline,
+      sessionId: 'rev-session-1',
+      status: 'completed' as const,
+      resultMapJson: JSON.stringify({ nodes: [{ id: 1, label: 'New', description: '' }], edges: [] }),
+    }));
+    const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+    expect(result.current.map.save).toBeDefined();
+    expect(result.current.map.save?.mode).toBe('apply');
+    expect(result.current.map.save?.label).toBe('Apply changes');
+    expect(typeof result.current.map.save?.onDiscard).toBe('function');
   });
 });

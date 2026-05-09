@@ -13,6 +13,9 @@ export interface MapCanvasSaveProps {
   isSaving: boolean;
   error?: string | null;
   onSave: () => void;
+  // New for Phase 2 saved-map drafts.
+  mode?: 'create' | 'apply';
+  onDiscard?: () => void;
 }
 
 export interface MapCanvasGenerateAllProps {
@@ -56,6 +59,11 @@ const MapCanvas = ({
       {showHeader && (
         <div className="flex min-w-0 items-center gap-2 border-b border-border px-6 py-3">
           {validation && <VerdictBadge validation={validation} />}
+          {save?.mode === 'apply' && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+              Unsaved revision
+            </span>
+          )}
 
           {showActions && (
             <div className="ml-auto flex items-center gap-2">
@@ -65,7 +73,20 @@ const MapCanvas = ({
                   onClick={() => setGenerateAllOpen(true)}
                 />
               )}
-              {save && <SaveButton {...save} />}
+              {save && save.mode === 'apply' ? (
+                <>
+                  <Button
+                    onClick={save.onDiscard}
+                    disabled={save.isSaving}
+                    className="gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm text-foreground hover:bg-muted"
+                  >
+                    Discard
+                  </Button>
+                  <SaveButton {...save} />
+                </>
+              ) : save && (
+                <SaveButton {...save} />
+              )}
               {save?.error && <span className="text-xs text-destructive ml-2">{save.error}</span>}
             </div>
           )}

@@ -187,22 +187,33 @@ export function useAgenticPipeline() {
     }
   }, []);
 
-  const reviseMap = useCallback(async (input: { courseId: string; instruction: string; parentConceptKey?: string; compositeMapId?: string }) => {
-    setState((prev) => {
-      if (!prev.sessionId) return prev;
-      return {
-        ...prev,
-        status: 'running',
-        messages: [...prev.messages, buildLocalMessage(prev.sessionId, 'user', input.instruction)],
-      };
-    });
+  const reviseMap = useCallback(async (input: {
+    courseId: string;
+    instruction: string;
+    mapId?: string;
+    parentConceptKey?: string;
+    compositeMapId?: string;
+    sessionIdOverride?: string;
+  }) => {
+    // Prefer the explicit override (Story B passes the freshly-created session id from
+    // useMapRevisionSession, before stateRef has caught up with the just-attached session).
+    // Fall back to stateRef for Story A (where sessionId has been stable for many renders).
+    const sessionId = input.sessionIdOverride ?? stateRef.current.sessionId;
+    if (!sessionId) return;
+
+    setState((prev) => ({
+      ...prev,
+      sessionId,
+      status: 'running',
+      messages: [...prev.messages, buildLocalMessage(sessionId, 'user', input.instruction)],
+    }));
+
     try {
-      const sessionId = stateRef.current.sessionId;
-      if (!sessionId) return;
       await agenticPipelineService.reviseMap({
         sessionId,
         courseId: input.courseId,
         instruction: input.instruction,
+        mapId: input.mapId,
         parentConceptKey: input.parentConceptKey,
         compositeMapId: input.compositeMapId,
       });

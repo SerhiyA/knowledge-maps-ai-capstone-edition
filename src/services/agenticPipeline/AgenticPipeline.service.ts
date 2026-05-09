@@ -128,6 +128,7 @@ export class AgenticPipelineService {
       sessionId: input.sessionId,
       courseId: input.courseId,
       instruction: input.instruction,
+      mapId: input.mapId ?? null,
       parentConceptKey: input.parentConceptKey ?? null,
       compositeMapId: input.compositeMapId ?? null,
     });

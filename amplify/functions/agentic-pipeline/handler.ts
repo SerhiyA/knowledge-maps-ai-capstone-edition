@@ -9,7 +9,7 @@ import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
-import { loadTransientMap } from './utils/loadCurrentMap';
+import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 
 type CompiledGraph = ReturnType<typeof buildPipeline>;
 type CompiledRevisionGraph = ReturnType<typeof buildRevisionPipeline>;
@@ -35,6 +35,8 @@ interface AgenticPipelineArgs {
   assetPaths?: string[];
   parentConceptKey?: string;
   compositeMapId?: string;
+  // Revise: optional saved-map source. When present, load from rows; when absent, use transient session map.
+  mapId?: string;
 }
 
 type AgenticPipelineEvent = AppSyncResolverEvent<AgenticPipelineArgs>;
@@ -107,18 +109,21 @@ interface ReviseArgs {
   sessionId: string;
   instruction: string;
   courseId: string;
+  mapId?: string;
   parentConceptKey?: string;
   compositeMapId?: string;
 }
 
-async function handleRevise({ sessionId, instruction, courseId: _courseId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
+async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
   const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
 
   await updateSessionStatus(sessionId, 'RUNNING');
 
-  const previousMap = loadTransientMap(session);
+  const previousMap = mapId
+    ? await loadSavedMap(client, mapId)
+    : loadTransientMap(session);
 
   const checkpointer = new DynamoDBSaver(env.CHECKPOINT_TABLE_NAME);
   const graph = buildRevisionPipeline(checkpointer);
@@ -229,6 +234,7 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
         sessionId,
         instruction: args.instruction,
         courseId: args.courseId ?? '',
+        mapId: args.mapId,
         parentConceptKey: args.parentConceptKey,
         compositeMapId: args.compositeMapId,
       });

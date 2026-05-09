@@ -52,6 +52,7 @@ export interface ReviseMapInput {
   sessionId: string;
   courseId: string;
   instruction: string;
+  mapId?: string | null;
   parentConceptKey?: string | null;
   compositeMapId?: string | null;
 }
