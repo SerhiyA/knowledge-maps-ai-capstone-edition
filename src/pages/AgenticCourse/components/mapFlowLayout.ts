@@ -7,7 +7,7 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from 'd3-force';
-import type { Node, Edge } from '@xyflow/react';
+import { MarkerType, type Node, type Edge } from '@xyflow/react';
 import { nodeLabelToConceptKey } from '@/utils/nodeLabelToConceptKey';
 import type { MapFlowNodeData } from './MapFlowNode';
 
@@ -153,16 +153,24 @@ export function computeLayout(
   }));
 
   const simulation = forceSimulation(simNodes)
-    .force('link', forceLink<SimNode, SimulationLinkDatum<SimNode>>(simLinks).id((d) => d.id).distance(220).strength(0.5))
-    .force('charge', forceManyBody().strength(-2000))
+    .force('link', forceLink<SimNode, SimulationLinkDatum<SimNode>>(simLinks).id((d) => d.id).distance(140).strength(1))
+    .force('charge', forceManyBody().strength(-600))
     .force('center', forceCenter(0, 0).strength(0.05))
     .force('collide', forceCollide<SimNode>().radius(NODE_WIDTH).strength(1))
     .stop();
 
-  const rootSim = simNodes.find((n) => n.originalId === rootId);
-  if (rootSim) {
-    rootSim.fx = 0;
-    rootSim.fy = 0;
+  // Pin root AND L1 to their seeded ring positions. L1 stays rigid so L2 nodes
+  // can only fan out from a fixed parent — that's what produces the petal/star
+  // topology instead of L1s drifting and L2s scattering.
+  const level1Set = new Set(level1);
+  for (const sim of simNodes) {
+    if (sim.originalId === rootId || level1Set.has(sim.originalId)) {
+      const pos = initialPos.get(sim.originalId);
+      if (pos) {
+        sim.fx = pos.x;
+        sim.fy = pos.y;
+      }
+    }
   }
 
   for (let i = 0; i < SIMULATION_TICKS; i++) simulation.tick();
@@ -229,6 +237,12 @@ export function computeLayout(
       targetHandle,
       label: edge.label,
       type: 'default',
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 32,
+        height: 32,
+        color: getEdgeColor(edge.from, rootId),
+      },
       style: { stroke: getEdgeColor(edge.from, rootId), strokeWidth: 1 },
       labelStyle: { fill: '#555', fontSize: 14, fontWeight: 500, opacity: 0 },
       labelBgStyle: { fill: '#f5f3ef', fillOpacity: 0 },
