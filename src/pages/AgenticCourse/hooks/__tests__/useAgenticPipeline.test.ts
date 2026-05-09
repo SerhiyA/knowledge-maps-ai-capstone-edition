@@ -9,6 +9,9 @@ vi.mock('@/services/agenticPipeline', () => ({
     startMapGeneration: vi.fn(),
     continueMapGeneration: vi.fn(),
     reviseMap: vi.fn(async () => ({ data: 'ok' })),
+    getSession: vi.fn(async () => ({ sessionId: 'session-1', status: 'idle', resultMapJson: null, resultValidationJson: null, vectorStoreId: null })),
+    listSessionMessages: vi.fn(async () => []),
+    markSessionConsumed: vi.fn(async () => {}),
   },
 }));
 
@@ -89,5 +92,29 @@ describe('useAgenticPipeline.reviseMap', () => {
       mapId: 'map-99',
     }));
     expect(result.current.status).toBe('running');
+  });
+});
+
+describe('useAgenticPipeline.attachToSession hydration', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('attachToSession hydrates messages and session state before subscribing', async () => {
+    (agenticPipelineService.listSessionMessages as any).mockResolvedValueOnce([
+      { id: 'm1', sessionId: 's1', role: 'user', content: 'hi', createdAt: '2026-05-09T10:00:00Z' },
+      { id: 'm2', sessionId: 's1', role: 'assistant', content: 'hello', createdAt: '2026-05-09T10:01:00Z' },
+    ]);
+    (agenticPipelineService.getSession as any).mockResolvedValueOnce({
+      sessionId: 's1', status: 'running', resultMapJson: '{}', resultValidationJson: null, vectorStoreId: null,
+    });
+
+    const { result } = renderHook(() => useAgenticPipeline());
+    await act(async () => {
+      await result.current.attachToSession('s1');
+    });
+
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[0].content).toBe('hi');
+    expect(result.current.status).toBe('running');
+    expect(result.current.resultMapJson).toBe('{}');
   });
 });

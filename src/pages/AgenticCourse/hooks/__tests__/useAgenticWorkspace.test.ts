@@ -56,6 +56,8 @@ vi.mock('.././useMapRevisionSession', () => ({
   useMapRevisionSession: () => ({ getOrCreateSessionFor, reset: resetRevisionSession }),
 }));
 
+vi.mock('../useSessionReattach', () => ({ useSessionReattach: vi.fn() }));
+
 const applyHookApply = vi.fn();
 vi.mock('../useApplyRevision', () => ({
   useApplyRevision: () => ({ apply: applyHookApply, isApplying: false, error: null }),

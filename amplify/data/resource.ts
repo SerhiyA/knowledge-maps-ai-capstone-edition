@@ -134,6 +134,7 @@ const schema = a
         resultMapJson: a.string(),
         resultValidationJson: a.string(),
         vectorStoreId: a.string(),
+        consumed: a.boolean(),
         messages: a.hasMany('AgenticMessage', 'sessionId'),
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),

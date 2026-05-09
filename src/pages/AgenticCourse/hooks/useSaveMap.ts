@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { courseService } from '@/services/course';
+import { agenticPipelineService } from '@/services/agenticPipeline';
 import type { MapData } from '../components/mapFlowLayout';
 import type { useAgenticPipeline } from './useAgenticPipeline';
 import type { useLoadCourse } from './useLoadCourse';
@@ -56,6 +57,11 @@ export function useSaveMap({
           assetPaths: uploadedAssetPaths,
         });
         navigate(`/agentic-course/course/${effectiveCourseId}`, { replace: true });
+      }
+      if (pipeline.sessionId) {
+        agenticPipelineService.markSessionConsumed(pipeline.sessionId).catch(() => {
+          // Best effort — if this fails the user can manually click New to reset.
+        });
       }
     } catch (err: any) {
       setSaveError(err.message || 'Failed to save');

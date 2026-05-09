@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { courseService } from '@/services/course';
+import { agenticPipelineService } from '@/services/agenticPipeline';
 import type { ApplyRevisionInput, RevisionPreview } from '@/services/course/types';
 
 interface ApplyResult {
@@ -10,9 +11,10 @@ interface ApplyResult {
 
 interface UseApplyRevisionArgs {
   onApplied: (result: ApplyResult) => void;
+  sessionId?: string | null;
 }
 
-export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
+export function useApplyRevision({ onApplied, sessionId }: UseApplyRevisionArgs) {
   const [pendingInput, setPendingInput] = useState<ApplyRevisionInput | null>(null);
   const [preview, setPreview] = useState<RevisionPreview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -28,6 +30,9 @@ export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
         p.addedNodes === 0 && p.removedNodes === 0 && p.addedEdges === 0 && p.removedEdges === 0;
       if (noImpact) {
         const result = await courseService.applyRevision(input);
+        if (sessionId) {
+          agenticPipelineService.markSessionConsumed(sessionId).catch(() => {});
+        }
         onApplied(result);
         return;
       }
@@ -38,7 +43,7 @@ export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
     } finally {
       setIsLoading(false);
     }
-  }, [onApplied]);
+  }, [onApplied, sessionId]);
 
   // Stage 2: user confirmed.
   const confirmApply = useCallback(async () => {
@@ -47,6 +52,9 @@ export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
     setError(null);
     try {
       const result = await courseService.applyRevision(pendingInput);
+      if (sessionId) {
+        agenticPipelineService.markSessionConsumed(sessionId).catch(() => {});
+      }
       setPendingInput(null);
       setPreview(null);
       onApplied(result);
@@ -55,7 +63,7 @@ export function useApplyRevision({ onApplied }: UseApplyRevisionArgs) {
     } finally {
       setIsLoading(false);
     }
-  }, [pendingInput, onApplied]);
+  }, [pendingInput, onApplied, sessionId]);
 
   const cancelApply = useCallback(() => {
     setPendingInput(null);

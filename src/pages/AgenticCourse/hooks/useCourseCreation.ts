@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { NavigateFunction } from 'react-router-dom';
 import { courseService } from '@/services/course';
 import { authService } from '@/services/auth';
 import { Logger } from '@/utils/client-logger';
@@ -13,9 +14,10 @@ interface UseCourseCreationArgs {
   courseId?: string;
   conceptKey?: string;
   pipeline: Pipeline;
+  navigate: NavigateFunction;
 }
 
-export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseCreationArgs) {
+export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: UseCourseCreationArgs) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [createdCourseId, setCreatedCourseId] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseC
         : [];
 
       setCreatedCourseId(newCourseId);
+      navigate(`/agentic-course/course/${newCourseId}`, { replace: true });
       setUploadedAssetPaths(uploadedPaths);
       setShowCreateModal(false);
 
@@ -61,7 +64,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline }: UseCourseC
     } finally {
       setIsCreating(false);
     }
-  }, [pipeline]);
+  }, [pipeline, navigate]);
 
   const hideCreateModal = useCallback(() => setShowCreateModal(false), []);
 

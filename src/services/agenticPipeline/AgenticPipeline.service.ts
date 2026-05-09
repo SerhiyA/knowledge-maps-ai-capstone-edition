@@ -81,6 +81,36 @@ export class AgenticPipelineService {
       return { unsubscribe: () => sub.unsubscribe() };
   }
 
+  async getSession(sessionId: string): Promise<{
+    sessionId: string;
+    status: SessionStatus;
+    resultMapJson: string | null;
+    resultValidationJson: string | null;
+    vectorStoreId: string | null;
+  } | null> {
+    const { data } = await this.client.models.AgenticSession.get({ id: sessionId });
+    if (!data) return null;
+    const session = data as any;
+    return {
+      sessionId: session.id,
+      status: (session.status?.toLowerCase() ?? 'idle') as SessionStatus,
+      resultMapJson: session.resultMapJson ?? null,
+      resultValidationJson: session.resultValidationJson ?? null,
+      vectorStoreId: session.vectorStoreId ?? null,
+    };
+  }
+
+  async listSessionMessages(sessionId: string): Promise<TAgenticMessage[]> {
+    const { data } = await (this.client.models.AgenticMessage as any).listAgenticMessageBySessionIdAndCreatedAt({
+      sessionId,
+    });
+    return ((data ?? []) as TAgenticMessage[]).slice().sort((a, b) => {
+      const ta = (a as any).createdAt ?? '';
+      const tb = (b as any).createdAt ?? '';
+      return ta < tb ? -1 : ta > tb ? 1 : 0;
+    });
+  }
+
   async startMapGeneration(input: StartMapGenerationInput) {
     return (this.client.mutations as any).startAgenticPipeline({
       sessionId: input.sessionId,
@@ -131,6 +161,49 @@ export class AgenticPipelineService {
       mapId: input.mapId ?? null,
       parentConceptKey: input.parentConceptKey ?? null,
       compositeMapId: input.compositeMapId ?? null,
+    });
+  }
+
+  async findActiveSessionForCourse(courseId: string): Promise<{
+    sessionId: string;
+    status: SessionStatus;
+    resultMapJson: string | null;
+    resultValidationJson: string | null;
+    vectorStoreId: string | null;
+  } | null> {
+    const { data } = await (this.client.models.AgenticSession as any).listAgenticSessionByCourseId({ courseId });
+    const sessions = (data ?? []) as Array<{
+      id: string;
+      status: string;
+      consumed?: boolean | null;
+      createdAt: string;
+      resultMapJson?: string | null;
+      resultValidationJson?: string | null;
+      vectorStoreId?: string | null;
+    }>;
+
+    // Reattach to anything that isn't ERROR and isn't yet consumed (saved/applied/discarded).
+    // Includes COMPLETED sessions whose result is still pending user action.
+    const active = sessions
+      .filter((s) => s.status !== 'ERROR' && !s.consumed)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+    const head = active[0];
+    if (!head) return null;
+    return {
+      sessionId: head.id,
+      status: head.status.toLowerCase() as SessionStatus,
+      resultMapJson: head.resultMapJson ?? null,
+      resultValidationJson: head.resultValidationJson ?? null,
+      vectorStoreId: head.vectorStoreId ?? null,
+    };
+  }
+
+  async markSessionConsumed(sessionId: string): Promise<void> {
+    await (this.client.models.AgenticSession as any).update({
+      id: sessionId,
+      consumed: true,
+      updatedAt: new Date().toISOString(),
     });
   }
 }

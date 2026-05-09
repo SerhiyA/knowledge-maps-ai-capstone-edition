@@ -18,6 +18,7 @@ import type { ChildMapRouteState } from './useChildMapPrepopulation';
 import { useMapRevisionSession } from './useMapRevisionSession';
 import { useApplyRevision } from './useApplyRevision';
 import { useMapSaveProps } from './useMapSaveProps';
+import { useSessionReattach } from './useSessionReattach';
 
 export type { ChildMapRouteState };
 
@@ -33,11 +34,18 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   const loadedCourse = useLoadCourse(courseId, conceptKey);
   const loadState = loadedCourse.state;
 
-  const creation = useCourseCreation({ courseId, conceptKey, pipeline });
+  const creation = useCourseCreation({ courseId, conceptKey, pipeline, navigate });
   const sidebarSel = useNodeSidebarSelection();
   const articles = useArticleActions({ pipeline, loadedCourse });
 
   const effectiveCourseId = courseId || creation.createdCourseId;
+
+  useSessionReattach({
+    courseId: effectiveCourseId ?? undefined,
+    attachToSession: pipeline.attachToSession,
+    hasActiveSession: !!pipeline.sessionId,
+  });
+
   const revisionSession = useMapRevisionSession({
     courseId: effectiveCourseId ?? undefined,
     attachToSession: pipeline.attachToSession,
@@ -61,7 +69,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     revisionSession.reset();
   }, [loadedCourse.refresh, pipeline.reset, revisionSession.reset]);
 
-  const applyHook = useApplyRevision({ onApplied });
+  const applyHook = useApplyRevision({ onApplied, sessionId: pipeline.sessionId });
 
   const selectedArticle = useSelectedNodeArticle({
     loadedCourse,

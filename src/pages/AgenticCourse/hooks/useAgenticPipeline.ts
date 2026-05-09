@@ -92,11 +92,27 @@ export function useAgenticPipeline() {
     setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
-  const attachToSession = useCallback((sessionId: string) => {
+  const attachToSession = useCallback(async (sessionId: string) => {
     sessionSubRef.current?.unsubscribe();
     messageSubRef.current?.unsubscribe();
 
-    setState((prev) => ({ ...prev, sessionId }));
+    // Hydrate React state from server before live subscriptions kick in.
+    // Subscriptions later in this function will catch any updates that arrive between
+    // the hydration fetches and the subscription start; the messages handler de-dupes by id.
+    const [session, msgs] = await Promise.all([
+      agenticPipelineService.getSession(sessionId),
+      agenticPipelineService.listSessionMessages(sessionId),
+    ]);
+
+    setState((prev) => ({
+      ...prev,
+      sessionId,
+      status: session?.status ?? prev.status,
+      messages: msgs,
+      resultMapJson: session?.resultMapJson ?? prev.resultMapJson,
+      resultValidationJson: session?.resultValidationJson ?? prev.resultValidationJson,
+      vectorStoreId: session?.vectorStoreId ?? prev.vectorStoreId,
+    }));
 
     sessionSubRef.current = agenticPipelineService.observeSessionStatus(sessionId, (update) => {
       setState((prev) => ({
@@ -137,7 +153,6 @@ export function useAgenticPipeline() {
       setState((prev) => ({
         ...prev,
         sessionId,
-        messages: [buildLocalMessage(sessionId, 'user', opts.topic)],
       }));
 
       attachToSession(sessionId);
@@ -232,12 +247,16 @@ export function useAgenticPipeline() {
   );
 
   const reset = useCallback(() => {
+    const sessionId = stateRef.current.sessionId;
     messageSubRef.current?.unsubscribe();
     sessionSubRef.current?.unsubscribe();
     messageSubRef.current = null;
     sessionSubRef.current = null;
     setState(INITIAL_STATE);
     setAttachedFiles([]);
+    if (sessionId) {
+      agenticPipelineService.markSessionConsumed(sessionId).catch(() => {});
+    }
   }, []);
 
   // Keep a ref of the latest state so async callbacks can read sessionId without

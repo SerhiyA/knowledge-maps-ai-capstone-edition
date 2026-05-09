@@ -193,6 +193,9 @@ async function handleStart({
     courseId,
   } as any);
 
+  // Persist the user's initial topic so it survives a reload (mirrors handleRevise).
+  await writeMessage(sessionId, 'user', topic);
+
   const threadConfig: ThreadConfig = { configurable: { thread_id: session.threadId } };
 
   const resolution: VectorStoreResolution = await resolveVectorStore({
