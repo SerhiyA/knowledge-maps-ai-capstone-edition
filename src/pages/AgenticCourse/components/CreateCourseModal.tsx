@@ -20,7 +20,7 @@ export interface CourseBriefData {
   files: File[];
 }
 
-const TEXT_INPUT_CLASSES = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
+const TEXT_INPUT_CLASSES = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 
 const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCourseModalProps) => {
   const [name, setName] = useState('');
@@ -75,7 +75,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCou
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Provide additional context about the course to help generate a more accurate concept map..."
-                className="min-h-[80px]"
+                className={`${TEXT_INPUT_CLASSES} min-h-[80px]`}
                 disabled={isSubmitting}
               />
             </FormField>
@@ -85,7 +85,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCou
                 value={focusAreas}
                 onChange={(e) => setFocusAreas(e.target.value)}
                 placeholder="e.g., Focus on practical applications, emphasize mathematical foundations, include real-world examples..."
-                className="min-h-[80px]"
+                className={`${TEXT_INPUT_CLASSES} min-h-[80px]`}
                 disabled={isSubmitting}
               />
             </FormField>
@@ -95,7 +95,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCou
                 value={audienceInfo}
                 onChange={(e) => setAudienceInfo(e.target.value)}
                 placeholder="e.g., Undergraduate computer science students with basic linear algebra knowledge..."
-                className="min-h-[60px]"
+                className={`${TEXT_INPUT_CLASSES} min-h-[60px]`}
                 disabled={isSubmitting}
               />
             </FormField>

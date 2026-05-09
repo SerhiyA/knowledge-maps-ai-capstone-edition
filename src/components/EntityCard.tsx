@@ -28,7 +28,7 @@ export function EntityCard({ to, icon, title, subtitle, action }: EntityCardProp
           <div className="min-w-0">
             <h3 className="truncate text-base font-semibold text-card-foreground">{title}</h3>
             {subtitle && (
-              <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted-foreground">{subtitle}</p>
+              <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{subtitle}</p>
             )}
           </div>
         </div>
