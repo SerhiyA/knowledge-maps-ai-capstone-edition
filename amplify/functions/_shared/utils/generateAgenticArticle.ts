@@ -3,6 +3,7 @@ import { getVectorStoreService } from '../../_services/vectorStore';
 import type { SourceCitation } from '../../_services/vectorStore';
 import { log } from '../../_utils/logger';
 import { SupportedAiModels } from '../types/aiModels';
+import { filterCitationsByRelevance } from './filterCitationsByRelevance';
 
 // Article generation runs two LLM calls per node: a file_search retrieval pass and a
 // composition pass. Search benefits from the stronger model; composition stays on 5-mini.
@@ -192,6 +193,28 @@ async function persistArticle(
 
 // ─── Search ────────────────────────────────────────────────────────────────
 
+const DEFAULT_SCORE_THRESHOLD = 0.4;
+
+function getScoreThreshold(): number {
+  const raw = process.env.CITATION_SCORE_THRESHOLD;
+  if (!raw) return DEFAULT_SCORE_THRESHOLD;
+  const parsed = parseFloat(raw);
+  return Number.isFinite(parsed) ? parsed : DEFAULT_SCORE_THRESHOLD;
+}
+
+/** Drop citations whose retriever score is below the threshold. Citations without a score
+ *  pass through unchanged (defensive — never silently drop what we can't rank). */
+function filterByScore(citations: SourceCitation[], threshold: number): SourceCitation[] {
+  return citations.filter((c) => c.score === undefined || c.score >= threshold);
+}
+
+/** Strip pipeline-internal fields (`score`, `fullText`) from citations before they leave
+ *  this module. These exist only inside the in-memory quality-gate pipeline; the persisted
+ *  and downstream-consumer shape is the original `{ fileName, pageNumber?, quote }`. */
+function stripInternalFields(citations: SourceCitation[]): SourceCitation[] {
+  return citations.map(({ score: _score, fullText: _fullText, ...rest }) => rest);
+}
+
 async function searchSources(
   vectorStoreId: string,
   nodeLabel: string,
@@ -204,12 +227,33 @@ async function searchSources(
     model: ARTICLE_SEARCH_MODEL,
     maxOutputTokens: 8000,
   });
-  // Filter out citations already on the article record (the service dedupes against
-  // its own results but doesn't know about the existing record).
-  const newCitations = result.citations.filter((c) =>
+
+  // Stage 0 — dedup against citations already on the article record.
+  const dedupedNew = result.citations.filter((c) =>
     !existingCitations.some((ec) => ec.fileName === c.fileName && ec.quote === c.quote),
   );
-  return { excerpts: result.output, newCitations };
+
+  // Stage 1 — score pre-filter. Free, deterministic. Drops chunks the retriever already
+  // ranked low. Citations without a score pass through.
+  const threshold = getScoreThreshold();
+  const afterScore = filterByScore(dedupedNew, threshold);
+  log.info(
+    `[citation-filter] score-stage: kept=${afterScore.length} dropped=${dedupedNew.length - afterScore.length} (threshold=${threshold})`,
+  );
+
+  // Stage 2 — LLM judge. Catches semantic noise that scores well lexically (TOC, vocab,
+  // navigation). One cheap batched call. Fail-open: any error returns the input unchanged.
+  const afterJudge = await filterCitationsByRelevance(afterScore, {
+    topic: nodeLabel,
+    description: nodeDescription,
+  });
+  log.info(
+    `[citation-filter] judge-stage: kept=${afterJudge.length} dropped=${afterScore.length - afterJudge.length}`,
+  );
+
+  // Strip internal-only fields (`score`, `fullText`) before returning. The composer and the
+  // persistence layer continue to see the existing `{ fileName, pageNumber?, quote }` shape.
+  return { excerpts: result.output, newCitations: stripInternalFields(afterJudge) };
 }
 
 // ─── Composition ───────────────────────────────────────────────────────────

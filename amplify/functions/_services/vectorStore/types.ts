@@ -4,6 +4,17 @@ export interface SourceCitation {
   fileName: string;
   pageNumber?: number;
   quote: string;
+  /** Relevance score from the retriever, normalized to [0, 1] (higher = more relevant).
+   *  Optional — older API shapes and certain chunk types omit it. Used for filtering
+   *  BEFORE article composition; not persisted.
+   *  ADAPTER CONTRACT: vendor implementations MUST normalize their native scores into
+   *  this range. The score-threshold filter in `generateAgenticArticle` compares against
+   *  [0, 1] thresholds and would silently misfire if an adapter passed a different scale. */
+  score?: number;
+  /** Untruncated chunk text. `quote` is the storage/display version (capped at 400 chars).
+   *  `fullText` exists only inside the in-memory pipeline so quality-gate stages (score
+   *  threshold, LLM judge) can reason over the full content. Stripped before persistence. */
+  fullText?: string;
 }
 
 export interface CreateStoreInput {

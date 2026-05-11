@@ -93,21 +93,33 @@ export class OpenAiVectorStoreService implements IVectorStoreService {
 
 /**
  * The OpenAI Responses API returns retrieval data via two paths:
- *   1. `file_search_call.results[]` — the actual chunks the retriever fetched (filename + text)
+ *   1. `file_search_call.results[]` — the actual chunks the retriever fetched (filename + text + score)
  *   2. `message.content[*].annotations[]` — `file_citation` entries the model cited inline
  * We pull from both, dedupe, and truncate quotes for storage.
+ *
+ * Exported for unit testing only — treat as package-internal.
  */
-function extractCitations(response: any): SourceCitation[] {
+export function extractCitations(response: any): SourceCitation[] {
   const citations: SourceCitation[] = [];
   const seen = new Set<string>();
 
-  const addCitation = (fileName: string, quote: string) => {
+  const addCitation = (
+    fileName: string,
+    quote: string,
+    fullText: string,
+    score: number | undefined,
+  ) => {
     if (!quote || !fileName || fileName === 'unknown') return;
     const truncated = quote.length > 400 ? quote.slice(0, 400).trim() + '…' : quote;
     const key = `${fileName}::${truncated}`;
     if (seen.has(key)) return;
     seen.add(key);
-    citations.push({ fileName, quote: truncated });
+    citations.push({
+      fileName,
+      quote: truncated,
+      ...(score !== undefined ? { score } : {}),
+      ...(fullText && fullText !== truncated ? { fullText } : {}),
+    });
   };
 
   if (!Array.isArray(response.output)) return citations;
@@ -115,7 +127,13 @@ function extractCitations(response: any): SourceCitation[] {
   for (const item of response.output) {
     if (item?.type === 'file_search_call' && Array.isArray(item.results)) {
       for (const result of item.results) {
-        addCitation((result?.filename || '').trim(), (result?.text || '').trim());
+        const text = (result?.text || '').trim();
+        addCitation(
+          (result?.filename || '').trim(),
+          text,
+          text,
+          typeof result?.score === 'number' ? result.score : undefined,
+        );
       }
       continue;
     }
@@ -130,7 +148,8 @@ function extractCitations(response: any): SourceCitation[] {
           if (!fileName) continue;
           const fullText: string = (contentPart?.text || '').trim();
           const quote = fullText.slice(0, 400).trim();
-          addCitation(fileName, quote || fileName);
+          // Annotation path lacks score and chunk-level text. Leave both undefined.
+          addCitation(fileName, quote || fileName, '', undefined);
         }
       }
     }
