@@ -10,6 +10,7 @@ import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
+import { writeStartupProgress } from './utils/startupProgress';
 
 // Production knob: revisions per session cap. Tunable here; consider lifting to env if
 // the operator needs to adjust without a redeploy.
@@ -195,6 +196,11 @@ async function handleStart({
 
   // Persist the user's initial topic so it survives a reload (mirrors handleRevise).
   await writeMessage(sessionId, 'user', topic);
+
+  // Backfill steady progress messages BEFORE the slow stages (vector store ingestion
+  // can take 10–30s and IntentRefiner doesn't emit its "Analyzing your request..."
+  // message until afterwards).
+  await writeStartupProgress(sessionId, { hasAssets: assetPaths.length > 0 });
 
   const threadConfig: ThreadConfig = { configurable: { thread_id: session.threadId } };
 
