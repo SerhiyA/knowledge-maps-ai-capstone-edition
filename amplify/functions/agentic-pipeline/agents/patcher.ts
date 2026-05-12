@@ -18,7 +18,10 @@ export async function patcherNode(
     'Patcher',
   );
 
-  const prompt = buildPatchPrompt(state.generatedMap, state.validationResult, !!state.parentConceptKey);
+  const prompt = buildPatchPrompt(state.generatedMap, state.validationResult, {
+    isChildMap: !!state.parentConceptKey,
+    sourceAnalysis: state.sourceAnalysis,
+  });
   const aiService = getAgenticAiService(AgenticModels.patcher);
 
   let patchedMap: GeneratedMap;

@@ -123,6 +123,14 @@ Respond with ONLY valid JSON in the same format. No markdown, no explanation.`;
 
   if (previousMap && userRevisionInstruction) {
     prompt += `\n\nPREVIOUS MAP (for revision context):\n${JSON.stringify(previousMap, null, 2)}\n\nUSER REVISION INSTRUCTION (must be honored):\n${userRevisionInstruction}\n\nProduce a successor map that respects the instruction. Keep good parts of the previous map where the instruction does not require change.`;
+  } else if (previousMap && validationResult) {
+    // Validation-failure regeneration: hand the model the topology it just produced so
+    // it knows what failed without having to re-derive it from the feedback text alone.
+    // Framing is neutral — reuse what worked, revise where the feedback above suggests.
+    prompt += `\n\nPREVIOUS ATTEMPT (failed validation — see feedback above):
+${JSON.stringify(previousMap, null, 2)}
+
+Reuse the parts of this map that work. Revise where the feedback above identifies issues. If the feedback suggests candidate concepts to lift source-grounding coverage, you may optionally swap 1-2 in — only when they integrate naturally into the structure.`;
   }
 
   return prompt;

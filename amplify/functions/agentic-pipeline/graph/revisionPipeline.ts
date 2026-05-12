@@ -9,6 +9,8 @@ import { architectNode } from '../agents/architect';
 import { validatorNode } from '../agents/validator';
 import { patcherNode } from '../agents/patcher';
 import { sourceAnalystNode } from '../agents/sourceAnalyst';
+import { capExceededNode } from '../agents/capExceeded';
+import { MAX_ARCHITECT_ATTEMPTS, MAX_PATCH_ATTEMPTS } from '../evaluation/thresholds';
 
 async function revisionPlannerNode(state: typeof PipelineState.State): Promise<Partial<typeof PipelineState.State>> {
   if (!state.previousMap || !state.userRevisionInstruction) {
@@ -81,13 +83,23 @@ export function routeAfterRevisionArchitect(_state: typeof PipelineState.State):
   return 'validator';
 }
 
-function routeAfterValidator(state: typeof PipelineState.State): string {
+export function routeAfterRevisionValidator(state: typeof PipelineState.State): string {
   const verdict = state.validationResult?.verdict;
   if (verdict === 'PASS') return 'complianceCheck';
-  if (verdict === 'PATCH' && state.patchAttempts < 2) return 'patcher';
-  if (verdict === 'REJECT_STRUCTURAL' || verdict === 'REJECT_QUALITY' || (verdict === 'PATCH' && state.patchAttempts >= 2)) {
+  if (verdict === 'PATCH' && state.patchAttempts < MAX_PATCH_ATTEMPTS) return 'patcher';
+  if (state.architectAttempts >= MAX_ARCHITECT_ATTEMPTS) return 'capExceeded';
+  if (
+    verdict === 'REJECT_STRUCTURAL'
+    || verdict === 'REJECT_QUALITY'
+    || (verdict === 'PATCH' && state.patchAttempts >= MAX_PATCH_ATTEMPTS)
+  ) {
     return 'architect';
   }
+  return 'complianceCheck';
+}
+
+function routeAfterCapExceeded(state: typeof PipelineState.State): string {
+  if (state.error) return END;
   return 'complianceCheck';
 }
 
@@ -104,14 +116,16 @@ export function buildRevisionPipeline(checkpointer: BaseCheckpointSaver) {
     .addNode('architect', architectNode)
     .addNode('validator', validatorNode)
     .addNode('patcher', patcherNode)
+    .addNode('capExceeded', capExceededNode)
     .addNode('complianceCheck', instructionComplianceNode)
     .addEdge(START, 'revisionPlanner')
     .addConditionalEdges('revisionPlanner', routeAfterRevisionPlanner, ['userEditPatcher', 'sourceAnalyst', 'architect', END])
     .addEdge('userEditPatcher', 'complianceCheck')
     .addEdge('sourceAnalyst', 'architect')
     .addConditionalEdges('architect', routeAfterRevisionArchitect, ['validator'])
-    .addConditionalEdges('validator', routeAfterValidator, ['patcher', 'architect', 'complianceCheck'])
+    .addConditionalEdges('validator', routeAfterRevisionValidator, ['patcher', 'architect', 'capExceeded', 'complianceCheck'])
     .addConditionalEdges('patcher', routeAfterPatcher, ['validator', END])
+    .addConditionalEdges('capExceeded', routeAfterCapExceeded, ['complianceCheck', END])
     .addEdge('complianceCheck', END);
 
   return workflow.compile({ checkpointer });

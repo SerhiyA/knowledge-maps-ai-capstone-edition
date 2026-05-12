@@ -31,7 +31,11 @@ export async function architectNode(
     return { error: 'No generation brief available — Intent Refiner may have failed' };
   }
 
-  const isRegeneration = state.patchAttempts > 0;
+  // "Regeneration" = we already produced a map and the validator rejected it (any
+  // verdict that routes back here). Using `validationResult` rather than
+  // `patchAttempts` covers the REJECT_STRUCTURAL path too — that route bypasses the
+  // patcher entirely so `patchAttempts` is 0 even though we are regenerating.
+  const isRegeneration = !!state.validationResult;
 
   await writeMessage(
     state.sessionId,
@@ -49,7 +53,13 @@ export async function architectNode(
     sourceAnalysis: state.sourceAnalysis,
     parentConceptKey: state.parentConceptKey,
     validationResult: isRegeneration ? state.validationResult : null,
-    previousMap: isRevisionRegeneration ? state.previousMap : null,
+    // Validation-failure regen: hand the previous map back so the prompt can show
+    // the model what just failed. Revision-flow already passes its own previousMap.
+    previousMap: isRevisionRegeneration
+      ? state.previousMap
+      : isRegeneration
+        ? state.generatedMap
+        : null,
     userRevisionInstruction: isRevisionRegeneration ? state.userRevisionInstruction : null,
   });
 
@@ -74,6 +84,7 @@ export async function architectNode(
   return {
     generatedMap,
     patchAttempts: 0,
+    architectAttempts: (state.architectAttempts ?? 0) + 1,
     validationResult: null,
     currentAgent: 'Architect',
   };

@@ -281,6 +281,33 @@ export function useAgenticPipeline() {
     }
   }, []);
 
+  /**
+   * Mark the current session as consumed because its transient result was persisted
+   * (e.g. user clicked "Save root map"). Drops session/draft state so the workspace
+   * stops treating the in-memory result as an unsaved revision, while preserving the
+   * message history so the user can still scroll the generation log.
+   *
+   * Distinct from `reset()`, which is a full wipe (used by the "New" button and the
+   * apply-revision flow where chat-clear is desired).
+   */
+  const consumeForSave = useCallback(() => {
+    const sessionId = stateRef.current.sessionId;
+    messageSubRef.current?.unsubscribe();
+    sessionSubRef.current?.unsubscribe();
+    messageSubRef.current = null;
+    sessionSubRef.current = null;
+    setState((prev) => ({
+      ...prev,
+      sessionId: null,
+      status: 'idle',
+      resultMapJson: null,
+      resultValidationJson: null,
+    }));
+    if (sessionId) {
+      agenticPipelineService.markSessionConsumed(sessionId).catch(() => {});
+    }
+  }, []);
+
   // Keep a ref of the latest state so async callbacks can read sessionId without
   // re-creating the callback (the alternative is re-binding continuePipeline on every render).
   const stateRef = useRef(state);
@@ -332,5 +359,6 @@ export function useAgenticPipeline() {
     addLocalMessage,
     attachToSession,
     reset,
+    consumeForSave,
   };
 }

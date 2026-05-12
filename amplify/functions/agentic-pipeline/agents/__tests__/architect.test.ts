@@ -61,6 +61,27 @@ describe('architectNode (revision regeneration path)', () => {
     expect(promptArg).toContain('add a sibling node');
   });
 
+  it('increments architectAttempts so the pipeline can enforce a global cap', async () => {
+    generateGraphMock.mockResolvedValueOnce(generated);
+
+    const result = await architectNode({
+      generationBrief: {
+        confirmedTopic: 'X', targetAudience: 'a', scopeBoundaries: 's',
+        focusQuestion: 'q', userInstructions: [], courseDescription: '',
+      },
+      previousMap: null,
+      userRevisionInstruction: null,
+      sourceAnalysis: null,
+      parentConceptKey: null,
+      validationResult: null,
+      patchAttempts: 0,
+      architectAttempts: 1, // second invocation
+      sessionId: 's1',
+    } as any);
+
+    expect(result.architectAttempts).toBe(2);
+  });
+
   it('errors when neither brief nor revision context is present', async () => {
     const result = await architectNode({
       generationBrief: null,

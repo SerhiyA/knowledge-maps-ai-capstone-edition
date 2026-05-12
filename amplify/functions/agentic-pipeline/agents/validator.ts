@@ -1,6 +1,7 @@
 import { runTier1Checks } from '../evaluation/tier1';
 import { runTier2Evaluation } from '../evaluation/tier2';
 import { runTier3Evaluation } from '../evaluation/tier3';
+import { applyTier3ToVerdict } from '../evaluation/decideVerdict';
 import { writeMessage } from '../../_shared/utils/agenticMessages';
 import type { PipelineState, ValidationResult } from '../graph/state';
 
@@ -12,6 +13,7 @@ export async function validatorNode(
   }
 
   const isRevalidation = state.patchAttempts > 0;
+  const skipStructuralChecks = isRevalidation && !!state.userRevisionInstruction;
 
   await writeMessage(
     state.sessionId,
@@ -20,9 +22,9 @@ export async function validatorNode(
     'Validator',
   );
 
-  // Tier 1: structural checks (skip on re-validation — Patcher preserves structure)
-  if (!isRevalidation) {
-    const tier1 = runTier1Checks(
+  let tier1: ValidationResult['tier1'] = null;
+  if (!skipStructuralChecks) {
+    tier1 = runTier1Checks(
       state.generatedMap.nodes,
       state.generatedMap.edges,
       state.generationBrief.confirmedTopic,
@@ -66,15 +68,9 @@ export async function validatorNode(
 
     tier3 = await runTier3Evaluation(state.generatedMap, state.sourceAnalysis);
 
-    // Contradictions trigger a patch
-    if (tier3.contradictions.length > 0 && verdict === 'PASS') {
-      verdict = 'PATCH';
-    }
-
-    // Low coverage (<60%) triggers a patch
-    if (tier3.coverageScore < 0.6 && verdict === 'PASS') {
-      verdict = 'PATCH';
-    }
+    // Apply Tier 3 thresholds: coverage below acceptance bar OR contradictions
+    // above the noise tolerance escalate PASS → PATCH. See evaluation/thresholds.ts.
+    verdict = applyTier3ToVerdict(verdict, tier3);
 
     const tier3Summary = [
       `Coverage: ${Math.round(tier3.coverageScore * 100)}% (${tier3.coveredConcepts.length}/${tier3.coveredConcepts.length + tier3.missingConcepts.length} concepts)`,
@@ -88,10 +84,7 @@ export async function validatorNode(
 
   const result: ValidationResult = {
     verdict,
-    // On revalidation we deliberately skipped Tier 1 (Patcher preserves structure).
-    // On a fresh validation, Tier 1 ran and passed — otherwise we'd have returned early
-    // with REJECT_STRUCTURAL above. Reconstruct the passed-record only in that case.
-    tier1: isRevalidation ? null : { passed: true, failures: [] },
+    tier1,
     tier2,
     tier3,
   };

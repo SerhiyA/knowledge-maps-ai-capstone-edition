@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { courseService } from '@/services/course';
-import { agenticPipelineService } from '@/services/agenticPipeline';
 import type { MapData } from '../components/mapFlowLayout';
 import type { useAgenticPipeline } from './useAgenticPipeline';
 import type { useLoadCourse } from './useLoadCourse';
@@ -63,11 +62,10 @@ export function useSaveMap({
         loadedCourse.refresh();
         navigate(`/agentic-course/course/${effectiveCourseId}`, { replace: true });
       }
-      if (pipeline.sessionId) {
-        agenticPipelineService.markSessionConsumed(pipeline.sessionId).catch(() => {
-          // Best effort — if this fails the user can manually click New to reset.
-        });
-      }
+      // Mark the session as persisted AND clear the local draft/sessionId so the
+      // workspace stops treating the in-memory pipeline result as an unsaved revision.
+      // Messages are preserved so the user can still scroll the generation log.
+      pipeline.consumeForSave();
     } catch (err: any) {
       setSaveError(err.message || 'Failed to save');
     } finally {
@@ -80,7 +78,7 @@ export function useSaveMap({
     conceptKey,
     courseId,
     createdCourseId,
-    pipeline.sessionId,
+    pipeline,
     uploadedAssetPaths,
     navigate,
   ]);

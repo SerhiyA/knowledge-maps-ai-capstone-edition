@@ -140,6 +140,61 @@ describe('useAgenticPipeline optimistic user message on start', () => {
   });
 });
 
+describe('useAgenticPipeline.consumeForSave', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('clears sessionId, status and the transient result map but preserves the message history (so the user can still scroll the generation log after a successful save)', async () => {
+    // Capture the messages subscription so we can simulate the server delivering some messages.
+    let deliver: ((msg: any) => void) | null = null;
+    (agenticPipelineService.observeMessages as any).mockImplementation((_id: string, cb: any) => {
+      deliver = cb;
+      return { unsubscribe: vi.fn() };
+    });
+    (agenticPipelineService.getSession as any).mockResolvedValueOnce({
+      sessionId: 's1',
+      status: 'completed',
+      resultMapJson: '{"nodes":[],"edges":[]}',
+      resultValidationJson: null,
+      vectorStoreId: null,
+    });
+
+    const { result } = renderHook(() => useAgenticPipeline());
+
+    await act(async () => {
+      await result.current.attachToSession('s1');
+    });
+    await act(async () => {
+      deliver!({ id: 'm1', sessionId: 's1', role: 'assistant', content: 'Architect: map ready', agentName: 'Architect' });
+    });
+
+    expect(result.current.sessionId).toBe('s1');
+    expect(result.current.resultMapJson).toBe('{"nodes":[],"edges":[]}');
+    expect(result.current.messages.length).toBeGreaterThan(0);
+
+    await act(async () => {
+      result.current.consumeForSave();
+    });
+
+    expect(result.current.sessionId).toBeNull();
+    expect(result.current.resultMapJson).toBeNull();
+    expect(result.current.resultValidationJson).toBeNull();
+    expect(result.current.status).toBe('idle');
+    // Messages must survive — that's the whole point vs. reset().
+    expect(result.current.messages.length).toBeGreaterThan(0);
+    // Server is told the session is done.
+    expect(agenticPipelineService.markSessionConsumed).toHaveBeenCalledWith('s1');
+  });
+
+  it('does nothing harmful when called without an active session (idempotent on no-op state)', async () => {
+    const { result } = renderHook(() => useAgenticPipeline());
+    await act(async () => {
+      result.current.consumeForSave();
+    });
+    expect(result.current.sessionId).toBeNull();
+    expect(agenticPipelineService.markSessionConsumed).not.toHaveBeenCalled();
+  });
+});
+
 describe('useAgenticPipeline.attachToSession hydration', () => {
   beforeEach(() => vi.clearAllMocks());
 

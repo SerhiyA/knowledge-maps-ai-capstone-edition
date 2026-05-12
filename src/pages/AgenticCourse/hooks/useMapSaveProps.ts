@@ -43,7 +43,11 @@ export function useMapSaveProps(args: UseMapSavePropsArgs): MapCanvasSaveProps |
   } = args;
 
   return useMemo<MapCanvasSaveProps | undefined>(() => {
-    if (revisionDraftActive && loadedMapId && loadedCompositeMapId) {
+    // After a successful save, the pipeline state is cleared via `consumeForSave` so
+    // `revisionDraftActive` should already be false. The extra `hasSaved` guard is
+    // defensive: it prevents a flash of the apply-mode UI if the two state updates
+    // are observed in different orders by React.
+    if (revisionDraftActive && loadedMapId && loadedCompositeMapId && !saveMap.hasSaved) {
       return {
         mode: 'apply',
         label: 'Apply changes',

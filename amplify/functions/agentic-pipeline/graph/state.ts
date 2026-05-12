@@ -183,6 +183,13 @@ export const PipelineState = Annotation.Root({
     reducer: (_prev, next) => next,
     default: () => 0,
   }),
+  /** Number of full Architect runs in the current generation. Independent of
+   *  patchAttempts (which is per-cycle). Used by the validator route to enforce
+   *  a global cap on architect regenerations — see `evaluation/thresholds.ts`. */
+  architectAttempts: Annotation<number>({
+    reducer: (_prev, next) => next,
+    default: () => 0,
+  }),
   currentAgent: Annotation<string>({
     reducer: (_prev, next) => next,
     default: () => '',

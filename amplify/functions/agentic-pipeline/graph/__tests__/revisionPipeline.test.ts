@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { routeAfterRevisionPlanner, routeAfterRevisionArchitect, buildRevisionPipeline } from '.././revisionPipeline';
+import {
+  routeAfterRevisionPlanner,
+  routeAfterRevisionArchitect,
+  routeAfterRevisionValidator,
+  buildRevisionPipeline,
+} from '.././revisionPipeline';
 import { END } from '@langchain/langgraph';
+import { MAX_ARCHITECT_ATTEMPTS, MAX_PATCH_ATTEMPTS } from '../../evaluation/thresholds';
 
 describe('routeAfterRevisionPlanner', () => {
   it('routes to userEditPatcher on patch strategy', () => {
@@ -36,6 +42,24 @@ describe('routeAfterRevisionPlanner', () => {
 describe('routeAfterRevisionArchitect', () => {
   it('routes to validator', () => {
     expect(routeAfterRevisionArchitect({} as any)).toBe('validator');
+  });
+});
+
+describe('routeAfterRevisionValidator', () => {
+  it('routes exhausted PATCH at the architect cap to capExceeded before compliance', () => {
+    expect(routeAfterRevisionValidator({
+      validationResult: { verdict: 'PATCH', tier1: null, tier2: null, tier3: null },
+      patchAttempts: MAX_PATCH_ATTEMPTS,
+      architectAttempts: MAX_ARCHITECT_ATTEMPTS,
+    } as any)).toBe('capExceeded');
+  });
+
+  it('routes PATCH with patch attempts remaining to patcher', () => {
+    expect(routeAfterRevisionValidator({
+      validationResult: { verdict: 'PATCH', tier1: null, tier2: null, tier3: null },
+      patchAttempts: MAX_PATCH_ATTEMPTS - 1,
+      architectAttempts: MAX_ARCHITECT_ATTEMPTS,
+    } as any)).toBe('patcher');
   });
 });
 

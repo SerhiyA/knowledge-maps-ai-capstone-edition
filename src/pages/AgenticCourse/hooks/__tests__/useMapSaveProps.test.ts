@@ -109,6 +109,19 @@ describe('useMapSaveProps', () => {
     expect(result.current?.label).toBe('Save Child Map');
   });
 
+  it('hides apply-mode UI when saveMap.hasSaved is true (defensive: prevents post-save flicker if revisionDraftActive lingers)', () => {
+    const { result } = renderHook(() =>
+      useMapSaveProps({
+        ...baseArgs,
+        revisionDraftActive: true,
+        loadedMapId: 'm1',
+        loadedCompositeMapId: 'cm1',
+        saveMap: { isSaving: false, saveError: null, hasSaved: true, handleSaveMap: vi.fn() },
+      }),
+    );
+    expect(result.current).toBeUndefined();
+  });
+
   it('apply-mode wins over transient when both conditions hold', () => {
     const { result } = renderHook(() =>
       useMapSaveProps({

@@ -37,6 +37,7 @@ const defaultPipeline = {
   attachToSession: vi.fn(),
   reset: vi.fn(),
   reviseMap,
+  consumeForSave: vi.fn(),
 };
 const useAgenticPipelineMock = vi.fn(() => defaultPipeline);
 vi.mock('.././useAgenticPipeline', () => ({

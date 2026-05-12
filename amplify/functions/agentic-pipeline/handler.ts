@@ -84,6 +84,11 @@ async function finalizeSession(
 
   const result = snapshot.values as any;
 
+  if (result.error) {
+    await updateSessionStatus(sessionId, 'ERROR', { statusMessage: result.error });
+    return JSON.stringify({ sessionId, status: 'ERROR', error: result.error });
+  }
+
   await updateSessionStatus(sessionId, 'COMPLETED', {
     resultMapJson: result.generatedMap ? JSON.stringify(result.generatedMap) : undefined,
     resultValidationJson: result.validationResult ? JSON.stringify(result.validationResult) : undefined,
