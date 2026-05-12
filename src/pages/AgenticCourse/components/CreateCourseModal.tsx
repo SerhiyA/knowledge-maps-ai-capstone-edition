@@ -5,11 +5,25 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { FormField } from '@/components/ui/FormField';
 
+export type CreationPhase =
+  | { kind: 'idle' }
+  | { kind: 'creating' }
+  | { kind: 'uploading'; completed: number; total: number }
+  | { kind: 'starting' };
+
 interface CreateCourseModalProps {
   open: boolean;
   onCancel: () => void;
   onSubmit: (data: CourseBriefData) => void;
   isSubmitting: boolean;
+  creationPhase?: CreationPhase;
+}
+
+function phaseLabel(phase: CreationPhase | undefined, fallback: string): string {
+  if (!phase || phase.kind === 'idle') return fallback;
+  if (phase.kind === 'creating') return 'Creating course...';
+  if (phase.kind === 'uploading') return `Uploading ${phase.completed} of ${phase.total}...`;
+  return 'Starting analysis...';
 }
 
 export interface CourseBriefData {
@@ -22,7 +36,7 @@ export interface CourseBriefData {
 
 const TEXT_INPUT_CLASSES = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
 
-const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCourseModalProps) => {
+const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting, creationPhase }: CreateCourseModalProps) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [focusAreas, setFocusAreas] = useState('');
@@ -117,7 +131,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting }: CreateCou
           </Button>
           <Button onClick={handleSubmit} disabled={!name.trim() || isSubmitting}>
             {isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            {isSubmitting ? 'Creating...' : 'Create Course'}
+            {isSubmitting ? phaseLabel(creationPhase, 'Creating...') : 'Create Course'}
           </Button>
         </div>
       </DialogContent>

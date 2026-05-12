@@ -134,16 +134,25 @@ export class CourseService {
     return data;
   }
 
-  async uploadAssets(courseId: string, files: File[]): Promise<string[]> {
-    const paths: string[] = [];
-    for (const file of files) {
-      const result = await uploadData({
-        path: `course-assets/${courseId}/${file.name}`,
-        data: file,
-      }).result;
-      paths.push(result.path);
-    }
-    return paths;
+  async uploadAssets(
+    courseId: string,
+    files: File[],
+    opts: { onProgress?: (completed: number, total: number) => void } = {},
+  ): Promise<string[]> {
+    const total = files.length;
+    let completed = 0;
+    const settled = await Promise.all(
+      files.map(async (file) => {
+        const result = await uploadData({
+          path: `course-assets/${courseId}/${file.name}`,
+          data: file,
+        }).result;
+        completed += 1;
+        opts.onProgress?.(completed, total);
+        return result.path;
+      }),
+    );
+    return settled;
   }
 
   async saveRootMap(input: SaveRootMapInput): Promise<SaveResult> {

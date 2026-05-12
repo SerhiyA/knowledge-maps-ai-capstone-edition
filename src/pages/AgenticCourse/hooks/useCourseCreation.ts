@@ -17,11 +17,18 @@ interface UseCourseCreationArgs {
   navigate: NavigateFunction;
 }
 
+export type CreationPhase =
+  | { kind: 'idle' }
+  | { kind: 'creating' }
+  | { kind: 'uploading'; completed: number; total: number }
+  | { kind: 'starting' };
+
 export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: UseCourseCreationArgs) {
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
+  const [creationPhase, setCreationPhase] = useState<CreationPhase>({ kind: 'idle' });
   const [createdCourseId, setCreatedCourseId] = useState<string | null>(null);
   const [uploadedAssetPaths, setUploadedAssetPaths] = useState<string[]>([]);
+  const isCreating = creationPhase.kind !== 'idle';
 
   // Show create modal for new courses (not child maps, not existing courses)
   useEffect(() => {
@@ -29,7 +36,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: 
   }, [courseId, conceptKey, pipeline.sessionId]);
 
   const handleCreateCourse = useCallback(async (data: CourseBriefData) => {
-    setIsCreating(true);
+    setCreationPhase({ kind: 'creating' });
     try {
       const userId = await authService.getCurrentUserId();
       const course = await courseService.createCourse({
@@ -41,16 +48,21 @@ export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: 
       });
       const newCourseId = (course as any).id as string;
 
-      const uploadedPaths = data.files.length > 0
-        ? await courseService.uploadAssets(newCourseId, data.files)
-        : [];
+      let uploadedPaths: string[] = [];
+      if (data.files.length > 0) {
+        setCreationPhase({ kind: 'uploading', completed: 0, total: data.files.length });
+        uploadedPaths = await courseService.uploadAssets(newCourseId, data.files, {
+          onProgress: (completed, total) =>
+            setCreationPhase({ kind: 'uploading', completed, total }),
+        });
+      }
 
+      setCreationPhase({ kind: 'starting' });
       setCreatedCourseId(newCourseId);
       navigate(`/agentic-course/course/${newCourseId}`, { replace: true });
       setUploadedAssetPaths(uploadedPaths);
       setShowCreateModal(false);
 
-      pipeline.addLocalMessage('system', `Creating concept map for "${data.name}"...`, 'System');
       pipeline.startNewCourse({
         courseId: newCourseId,
         topic: data.name,
@@ -62,7 +74,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: 
     } catch (err: any) {
       log.error('Failed to create course:', err);
     } finally {
-      setIsCreating(false);
+      setCreationPhase({ kind: 'idle' });
     }
   }, [pipeline, navigate]);
 
@@ -72,6 +84,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: 
     showCreateModal,
     hideCreateModal,
     isCreating,
+    creationPhase,
     createdCourseId,
     uploadedAssetPaths,
     handleCreateCourse,

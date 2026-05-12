@@ -34,7 +34,7 @@ const ChatPanel = ({
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden bg-background">
       <ChatHeader status={status} hasSession={hasSession} onReset={onReset} />
-      <ChatMessageArea messages={messages} />
+      <ChatMessageArea messages={messages} status={status} />
       <ChatComposer
         status={status}
         hasSession={hasSession}
@@ -69,6 +69,7 @@ function ChatHeader({
           {hasSession && !isLoading && (
             <Button
               type="button"
+              variant="ghost"
               onClick={onReset}
               className="h-7 gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
             >
@@ -82,12 +83,15 @@ function ChatHeader({
   );
 }
 
-function ChatMessageArea({ messages }: { messages: TAgenticMessage[] }) {
+function ChatMessageArea({ messages, status }: { messages: TAgenticMessage[]; status: SessionStatus }) {
+  const emptyMessage =
+    status === 'running' ? 'Analyzing your request...' : 'Start a conversation to generate your map';
   return (
     <div className="min-w-0 flex-1 overflow-y-auto p-4">
       {messages.length === 0 ? (
-        <div className="flex h-full items-center justify-center">
-          <p className="text-sm text-muted-foreground">Start a conversation to generate your map</p>
+        <div className="flex h-full items-center justify-center gap-2">
+          {status === 'running' && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+          <p className="text-sm text-muted-foreground">{emptyMessage}</p>
         </div>
       ) : (
         <MessageList messages={messages} />
@@ -182,8 +186,10 @@ function ChatComposer({
           {!hideAttachment && (
             <Button
               type="button"
+              size="icon"
+              aria-label="Attach file"
               onClick={() => fileInputRef.current?.click()}
-              className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 rounded-full bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
               disabled={disabled}
             >
               <Paperclip className="h-4 w-4" />
@@ -191,6 +197,8 @@ function ChatComposer({
           )}
           <Button
             type="button"
+            size="icon"
+            aria-label="Send message"
             disabled={!canSend}
             onClick={handleSend}
             className="h-8 w-8 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
