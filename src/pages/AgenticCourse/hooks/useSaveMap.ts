@@ -30,10 +30,12 @@ export function useSaveMap({
 }: UseSaveMapArgs) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [hasSaved, setHasSaved] = useState(false);
 
   const isChildMapSave = loadedCourse.state.status === 'child-map-missing' && !!conceptKey;
 
   const handleSaveMap = useCallback(async (map: MapData) => {
+    if (hasSaved) return;
     setIsSaving(true);
     setSaveError(null);
 
@@ -45,6 +47,7 @@ export function useSaveMap({
           nodes: map.nodes,
           edges: map.edges,
         });
+        setHasSaved(true);
         loadedCourse.refresh();
       } else {
         const effectiveCourseId = courseId || createdCourseId;
@@ -56,6 +59,8 @@ export function useSaveMap({
           sessionId: pipeline.sessionId,
           assetPaths: uploadedAssetPaths,
         });
+        setHasSaved(true);
+        loadedCourse.refresh();
         navigate(`/agentic-course/course/${effectiveCourseId}`, { replace: true });
       }
       if (pipeline.sessionId) {
@@ -69,6 +74,7 @@ export function useSaveMap({
       setIsSaving(false);
     }
   }, [
+    hasSaved,
     loadedCourse.state,
     loadedCourse.refresh,
     conceptKey,
@@ -79,5 +85,5 @@ export function useSaveMap({
     navigate,
   ]);
 
-  return { isSaving, saveError, isChildMapSave, handleSaveMap };
+  return { isSaving, saveError, hasSaved, isChildMapSave, handleSaveMap };
 }

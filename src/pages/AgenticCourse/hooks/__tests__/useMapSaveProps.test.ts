@@ -17,7 +17,7 @@ const baseArgs = {
   revisionSession: { reset: vi.fn() },
   canSaveTransient: false,
   isChildMapSave: false,
-  saveMap: { isSaving: false, saveError: null, handleSaveMap: vi.fn() },
+  saveMap: { isSaving: false, saveError: null, hasSaved: false, handleSaveMap: vi.fn() },
 } as const;
 
 describe('useMapSaveProps', () => {
@@ -83,12 +83,23 @@ describe('useMapSaveProps', () => {
     expect(revisionReset).toHaveBeenCalled();
   });
 
-  it('returns transient-save props with "Save as Course" when canSaveTransient and not child map', () => {
+  it('returns transient-save props with "Save root map" when canSaveTransient and not child map', () => {
     const { result } = renderHook(() =>
       useMapSaveProps({ ...baseArgs, canSaveTransient: true }),
     );
-    expect(result.current).toMatchObject({ label: 'Save as Course', isSaving: false, error: null });
+    expect(result.current).toMatchObject({ label: 'Save root map', isSaving: false, error: null });
     expect(result.current?.mode).toBeUndefined();
+  });
+
+  it('hides the save button once saveMap.hasSaved is true (prevents double-save)', () => {
+    const { result } = renderHook(() =>
+      useMapSaveProps({
+        ...baseArgs,
+        canSaveTransient: true,
+        saveMap: { isSaving: false, saveError: null, hasSaved: true, handleSaveMap: vi.fn() },
+      }),
+    );
+    expect(result.current).toBeUndefined();
   });
 
   it('returns transient-save props with "Save Child Map" label when isChildMapSave', () => {
