@@ -64,7 +64,7 @@ interface PdfSidebarBodyProps {
 function PdfSidebarBody({ isLoading, hasError, pdfUrl, fileName, onReady }: PdfSidebarBodyProps) {
   return (
     <div className="flex-1 overflow-hidden relative">
-      {isLoading && (
+      {isLoading && pdfUrl && (
         <div className="absolute inset-0 flex items-center justify-center bg-background z-10">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
@@ -75,6 +75,13 @@ function PdfSidebarBody({ isLoading, hasError, pdfUrl, fileName, onReady }: PdfS
           <AlertCircle className="h-12 w-12 text-muted-foreground/40 mb-4" />
           <p className="text-sm text-muted-foreground">
             Failed to load PDF preview.
+          </p>
+        </div>
+      ) : !pdfUrl ? (
+        <div className="flex flex-col items-center justify-center h-full text-center px-6">
+          <AlertCircle className="h-12 w-12 text-muted-foreground/40 mb-4" />
+          <p className="text-sm text-muted-foreground">
+            We couldn't locate the source file for this citation.
           </p>
         </div>
       ) : pdfUrl ? (

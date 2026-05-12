@@ -57,7 +57,7 @@ vi.mock('.././useLoadCourse', () => ({ useLoadCourse: () => useLoadCourseMock() 
 vi.mock('.././useCourseCreation', () => ({ useCourseCreation: () => ({ showCreateModal: false, isCreating: false, handleCreateCourse: vi.fn(), createdCourseId: 'c1', uploadedAssetPaths: [] }) }));
 vi.mock('.././useNodeSidebarSelection', () => ({ useNodeSidebarSelection: () => useNodeSidebarSelectionMock() }));
 vi.mock('.././usePdfSidebar', () => ({ usePdfSidebar: () => ({ pdfSidebarProps: undefined, handleCitationClick: vi.fn() }) }));
-vi.mock('.././useSaveMap', () => ({ useSaveMap: () => ({ isSaving: false, saveError: null, isChildMapSave: false, handleSaveMap: vi.fn() }) }));
+vi.mock('.././useSaveMap', () => ({ useSaveMap: () => ({ isSaving: false, saveError: null, hasSaved: false, isChildMapSave: false, handleSaveMap: vi.fn() }) }));
 vi.mock('.././useSelectedNodeArticle', () => ({ useSelectedNodeArticle: () => useSelectedNodeArticleMock() }));
 vi.mock('.././useChildMapPrepopulation', () => ({ useChildMapPrepopulation: vi.fn() }));
 vi.mock('.././useMapRevisionSession', () => ({

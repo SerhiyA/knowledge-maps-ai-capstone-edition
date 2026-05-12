@@ -25,11 +25,7 @@ const AgenticCoursePage = () => {
       <ApplyRevisionDialog {...ws.applyDialog} />
       <NodeSidebar {...ws.sidebar} />
 
-      {ws.pdfSidebar && (
-        <div className="hidden lg:block">
-          <PdfSidebar {...ws.pdfSidebar} />
-        </div>
-      )}
+      {ws.pdfSidebar && <PdfSidebar {...ws.pdfSidebar} />}
 
       <AgenticWorkspaceLayout
         map={<MapCanvas {...ws.map} />}

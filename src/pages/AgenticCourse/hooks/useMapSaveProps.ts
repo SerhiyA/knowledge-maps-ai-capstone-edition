@@ -23,6 +23,7 @@ interface UseMapSavePropsArgs {
   saveMap: {
     isSaving: boolean;
     saveError: string | null;
+    hasSaved: boolean;
     handleSaveMap: (m: MapData) => void;
   };
 }
@@ -63,9 +64,9 @@ export function useMapSaveProps(args: UseMapSavePropsArgs): MapCanvasSaveProps |
         },
       };
     }
-    if (canSaveTransient) {
+    if (canSaveTransient && !saveMap.hasSaved) {
       return {
-        label: isChildMapSave ? 'Save Child Map' : 'Save as Course',
+        label: isChildMapSave ? 'Save Child Map' : 'Save root map',
         isSaving: saveMap.isSaving,
         error: saveMap.saveError,
         onSave: () => mapData && saveMap.handleSaveMap(mapData),
@@ -87,6 +88,7 @@ export function useMapSaveProps(args: UseMapSavePropsArgs): MapCanvasSaveProps |
     isChildMapSave,
     saveMap.isSaving,
     saveMap.saveError,
+    saveMap.hasSaved,
     saveMap.handleSaveMap,
   ]);
 }

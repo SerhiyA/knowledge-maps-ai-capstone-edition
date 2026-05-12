@@ -51,10 +51,18 @@ export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
     try {
       let cached = assetUrlCache.current[decodedFileName];
       if (!cached) {
-        const asset = await courseService.getCourseAssetByName(effectiveCourseId, decodedFileName);
-        if (!asset) return;
-        const presignedUrl = await courseService.getPresignedAssetUrl(asset.url);
-        cached = { s3Path: asset.url, presignedUrl };
+        const resolved = await resolveAsset(effectiveCourseId, citation.fileName, decodedFileName);
+        if (!resolved) {
+          log.warn(`No source file found for citation "${decodedFileName}"`, { rawFileName: citation.fileName });
+          setPdfSidebar({
+            open: true,
+            url: '',
+            fileName: `${decodedFileName} (not found)`,
+            searchText: null,
+          });
+          return;
+        }
+        cached = resolved;
         assetUrlCache.current[decodedFileName] = cached;
       }
       setPdfSidebar({
@@ -70,6 +78,56 @@ export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
   }, [effectiveCourseId]);
 
   const closePdfSidebar = useCallback(() => setPdfSidebar(null), []);
+
+  // Resolve a citation file name into a presigned URL.
+  //
+  // Strategy (in order):
+  //   1. CourseAsset DB lookup by exact name, then a basename scan across all rows.
+  //   2. Direct S3 path resolution against the deterministic `course-assets/{courseId}/{name}`
+  //      convention, trying the decoded and raw forms. This recovers files that exist in S3
+  //      but have no CourseAsset row (e.g., the user reloaded between upload and save, so
+  //      `saveRootMap` was called with empty `assetPaths` and never wrote the rows).
+  //   3. Last-resort scan: any CourseAsset whose name shares the same basename, case-insensitive.
+  async function resolveAsset(
+    courseId: string,
+    rawFileName: string,
+    decodedFileName: string,
+  ): Promise<{ s3Path: string; presignedUrl: string } | null> {
+    // 1a. Direct DB match
+    const candidateNames = Array.from(new Set([decodedFileName, rawFileName].filter(Boolean)));
+    for (const name of candidateNames) {
+      const direct = await courseService.getCourseAssetByName(courseId, name);
+      if (direct) {
+        const url = await courseService.getPresignedAssetUrl(direct.url);
+        return { s3Path: direct.url, presignedUrl: url };
+      }
+    }
+
+    // 1b. Basename scan across all assets (handles case/encoding drift)
+    const all = await courseService.listCourseAssets(courseId);
+    const dbMatch = all.find((a) =>
+      candidateNames.some((n) => a.name === n || a.name.toLowerCase() === n.toLowerCase()),
+    );
+    if (dbMatch) {
+      const url = await courseService.getPresignedAssetUrl(dbMatch.url);
+      return { s3Path: dbMatch.url, presignedUrl: url };
+    }
+
+    // 2. Direct S3 lookup against the deterministic path convention.
+    for (const name of candidateNames) {
+      const path = `course-assets/${courseId}/${name}`;
+      const url = await courseService.tryPresignedAssetUrl(path);
+      if (url) {
+        log.info(`Recovered citation file from S3 without a CourseAsset row: ${path}`);
+        return { s3Path: path, presignedUrl: url };
+      }
+    }
+
+    log.warn(
+      `No source file for citation. courseId=${courseId} decoded="${decodedFileName}" raw="${rawFileName}" knownAssets=[${all.map((a) => a.name).join(', ')}]`,
+    );
+    return null;
+  }
 
   const pdfSidebarProps = useMemo<PdfSidebarProps | null>(() => {
     if (!pdfSidebar) return null;

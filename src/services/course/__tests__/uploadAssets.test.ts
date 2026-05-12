@@ -54,6 +54,62 @@ describe('CourseService.uploadAssets', () => {
     expect(paths.sort()).toEqual(['course-assets/course-1/a.pdf', 'course-assets/course-1/b.pdf', 'course-assets/course-1/c.pdf']);
   });
 
+  it('writes a CourseAsset DB row for each uploaded file so citation lookups never miss a recently uploaded source', async () => {
+    uploadDataMock.mockImplementation(({ path }: { path: string }) => ({
+      result: Promise.resolve({ path }),
+    }));
+
+    const createdRows: any[] = [];
+    const listCalls: any[] = [];
+    const client = {
+      models: {
+        CourseAsset: {
+          listCourseAssetByCourseIdAndName: vi.fn(async (q: any) => {
+            listCalls.push(q);
+            return { data: [] }; // pretend no existing row for any name
+          }),
+          create: vi.fn(async (row: any) => {
+            createdRows.push(row);
+            return { data: { ...row, id: `asset-${createdRows.length}` } };
+          }),
+        },
+      },
+    };
+
+    const service = new CourseService(client as any);
+    await service.uploadAssets('course-42', [fakeFile('one.pdf'), fakeFile('two.pdf')]);
+
+    expect(createdRows).toHaveLength(2);
+    expect(createdRows.map((r) => r.name).sort()).toEqual(['one.pdf', 'two.pdf']);
+    expect(createdRows.every((r) => r.courseId === 'course-42' && r.url.startsWith('course-assets/course-42/'))).toBe(true);
+  });
+
+  it('skips creating a CourseAsset row if one already exists for the same (courseId, name)', async () => {
+    uploadDataMock.mockImplementation(({ path }: { path: string }) => ({
+      result: Promise.resolve({ path }),
+    }));
+
+    const createCalls: any[] = [];
+    const client = {
+      models: {
+        CourseAsset: {
+          listCourseAssetByCourseIdAndName: vi.fn(async () => ({
+            data: [{ id: 'existing', name: 'one.pdf', url: 'course-assets/c1/one.pdf' }],
+          })),
+          create: vi.fn(async (row: any) => {
+            createCalls.push(row);
+            return { data: { ...row, id: 'never' } };
+          }),
+        },
+      },
+    };
+
+    const service = new CourseService(client as any);
+    await service.uploadAssets('c1', [fakeFile('one.pdf')]);
+
+    expect(createCalls).toHaveLength(0);
+  });
+
   it('invokes onProgress with the completed count after each upload', async () => {
     const order: string[] = [];
     const resolvers: Record<string, (v: any) => void> = {};

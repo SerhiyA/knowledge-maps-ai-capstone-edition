@@ -264,6 +264,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     onCancel: () => navigate(-1),
     onSubmit: creation.handleCreateCourse,
     isSubmitting: creation.isCreating,
+    creationPhase: creation.creationPhase,
   };
 
   const sidebar = {

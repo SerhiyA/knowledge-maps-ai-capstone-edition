@@ -21,7 +21,7 @@ import { agenticPipelineService } from '@/services/agenticPipeline';
 describe('useAgenticPipeline.reviseMap', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('appends the user message, sets status running, calls service.reviseMap', async () => {
+  it('optimistically appends the user message, sets status running, calls service.reviseMap', async () => {
     const { result } = renderHook(() => useAgenticPipeline());
 
     // Seed sessionId so reviseMap has somewhere to send to.
@@ -43,10 +43,10 @@ describe('useAgenticPipeline.reviseMap', () => {
       parentConceptKey: undefined,
       compositeMapId: undefined,
     });
-    // The user message is no longer optimistically appended — it arrives via the AgenticMessage
-    // subscription (mocked here as a no-op). What we DO assert is that the service was called and
-    // status is 'running'.
     expect(result.current.status).toBe('running');
+    // The user message is optimistically appended so the chat shows it without waiting on the
+    // AgenticMessage subscription. Dedup with the server-persisted copy happens in observeMessages.
+    expect(result.current.messages.some((m) => m.role === 'user' && m.content === 'rename root to X')).toBe(true);
   });
 
   it('sets error status if the service throws', async () => {
@@ -92,6 +92,51 @@ describe('useAgenticPipeline.reviseMap', () => {
       mapId: 'map-99',
     }));
     expect(result.current.status).toBe('running');
+  });
+});
+
+describe('useAgenticPipeline optimistic user message on start', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('appends the topic as a user message immediately when starting a new course', async () => {
+    const { result } = renderHook(() => useAgenticPipeline());
+
+    await act(async () => {
+      result.current.startFreeFormChat({ courseId: 'c1', topic: 'Tell me about transformers' });
+    });
+
+    expect(result.current.status).toBe('running');
+    expect(result.current.messages.some(
+      (m) => m.role === 'user' && m.content === 'Tell me about transformers',
+    )).toBe(true);
+  });
+
+  it('dedups the optimistic local user message when the persisted server copy arrives', async () => {
+    // Capture the message subscription handler so we can simulate the server delivering the user
+    // message after the optimistic local append.
+    let deliver: ((msg: any) => void) | null = null;
+    (agenticPipelineService.observeMessages as any).mockImplementation((_id: string, cb: any) => {
+      deliver = cb;
+      return { unsubscribe: vi.fn() };
+    });
+
+    const { result } = renderHook(() => useAgenticPipeline());
+    await act(async () => {
+      result.current.startFreeFormChat({ courseId: 'c1', topic: 'transformers' });
+    });
+    // Optimistic local message present.
+    const local = result.current.messages.find((m) => m.role === 'user');
+    expect(local).toBeTruthy();
+    expect(local!.id.startsWith('local-')).toBe(true);
+
+    // Simulate the AgenticMessage subscription delivering the persisted server copy.
+    await act(async () => {
+      deliver!({ id: 'server-id-1', sessionId: 'session-1', role: 'user', content: 'transformers' });
+    });
+
+    const userMessages = result.current.messages.filter((m) => m.role === 'user');
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0].id).toBe('server-id-1');
   });
 });
 

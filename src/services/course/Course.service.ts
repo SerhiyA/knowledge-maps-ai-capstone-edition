@@ -117,6 +117,22 @@ export class CourseService {
     return result.url.toString();
   }
 
+  /**
+   * Like {@link getPresignedAssetUrl} but verifies the S3 object actually exists
+   * (HEAD request under the hood). Returns `null` if the object is missing or
+   * the user has no permission to read it. Used by the citation-click flow to
+   * fall back to the deterministic `course-assets/{courseId}/{fileName}` path
+   * when the {@link CourseAsset} DB row is missing or mis-named.
+   */
+  async tryPresignedAssetUrl(s3Path: string): Promise<string | null> {
+    try {
+      const result = await getUrl({ path: s3Path, options: { validateObjectExistence: true } as any });
+      return result.url.toString();
+    } catch {
+      return null;
+    }
+  }
+
   // ─── Writes ────────────────────────────────────────────────────────
 
   async createCourse(input: CreateCourseInput) {
@@ -147,12 +163,34 @@ export class CourseService {
           path: `course-assets/${courseId}/${file.name}`,
           data: file,
         }).result;
+        // Write the CourseAsset DB row in the same step as the S3 upload so the contract
+        // is "if S3 has it, the DB knows about it". Without this, a reload between upload
+        // and the eventual saveRootMap would leave orphaned files that citation clicks
+        // (and the course's Assets section) couldn't resolve.
+        await this.recordCourseAssetIfMissing(courseId, result.path, file.name);
         completed += 1;
         opts.onProgress?.(completed, total);
         return result.path;
       }),
     );
     return settled;
+  }
+
+  private async recordCourseAssetIfMissing(courseId: string, s3Path: string, name: string): Promise<void> {
+    try {
+      const existing = await this.getCourseAssetByName(courseId, name);
+      if (existing) return;
+      const now = new Date().toISOString();
+      await this.client.models.CourseAsset.create({
+        courseId,
+        name,
+        url: s3Path,
+        createdAt: now,
+        updatedAt: now,
+      } as any);
+    } catch (err) {
+      log.warn(`[CourseService] Failed to record CourseAsset row for ${s3Path}:`, err);
+    }
   }
 
   async saveRootMap(input: SaveRootMapInput): Promise<SaveResult> {
@@ -192,16 +230,13 @@ export class CourseService {
 
     await this.writeNodesAndEdges(mapId, compositeMap.id, nodes, edges);
 
+    // CourseAsset rows are written at upload time (see `uploadAssets`) so there's nothing
+    // to do here. The `assetPaths` argument is kept on the public input for backwards
+    // compatibility — older save flows could populate it without an upload having run.
     if (assetPaths && assetPaths.length > 0) {
       for (const path of assetPaths) {
         const fileName = path.split('/').pop() || 'document';
-        await this.client.models.CourseAsset.create({
-          courseId,
-          name: fileName,
-          url: path,
-          createdAt: now,
-          updatedAt: now,
-        } as any);
+        await this.recordCourseAssetIfMissing(courseId, path, fileName);
       }
     }
 
