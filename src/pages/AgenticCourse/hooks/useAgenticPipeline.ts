@@ -104,15 +104,27 @@ export function useAgenticPipeline() {
       agenticPipelineService.listSessionMessages(sessionId),
     ]);
 
-    setState((prev) => ({
-      ...prev,
-      sessionId,
-      status: session?.status ?? prev.status,
-      messages: msgs,
-      resultMapJson: session?.resultMapJson ?? prev.resultMapJson,
-      resultValidationJson: session?.resultValidationJson ?? prev.resultValidationJson,
-      vectorStoreId: session?.vectorStoreId ?? prev.vectorStoreId,
-    }));
+    setState((prev) => {
+      // Preserve local optimistic user messages whose persisted twin hasn't arrived in `msgs` yet.
+      const serverUserContents = new Set(
+        (msgs as any[]).filter((m) => m.role === 'user').map((m) => m.content),
+      );
+      const preservedLocal = prev.messages.filter((m) =>
+        m.id.startsWith('local-')
+        && !(m.role === 'user' && serverUserContents.has(m.content)),
+      );
+      return {
+        ...prev,
+        sessionId,
+        // If we just kicked off a pipeline we are already 'running' locally; don't let a freshly
+        // fetched 'idle' status from the DB overwrite that until the lambda flips it to RUNNING.
+        status: prev.status === 'running' ? 'running' : (session?.status ?? prev.status),
+        messages: [...msgs, ...preservedLocal],
+        resultMapJson: session?.resultMapJson ?? prev.resultMapJson,
+        resultValidationJson: session?.resultValidationJson ?? prev.resultValidationJson,
+        vectorStoreId: session?.vectorStoreId ?? prev.vectorStoreId,
+      };
+    });
 
     sessionSubRef.current = agenticPipelineService.observeSessionStatus(sessionId, (update) => {
       setState((prev) => ({
@@ -128,16 +140,25 @@ export function useAgenticPipeline() {
     messageSubRef.current = agenticPipelineService.observeMessages(sessionId, (message) => {
       setState((prev) => {
         if (prev.messages.some((m) => m.id === message.id)) return prev;
-        return { ...prev, messages: [...prev.messages, message] };
+        // When the persisted user message arrives, drop the optimistic `local-` copy
+        // we appended in startPipelineRaw / reviseMap so the same content isn't shown twice.
+        const filtered = message.role === 'user'
+          ? prev.messages.filter((m) => !(m.id.startsWith('local-') && m.role === 'user' && m.content === message.content))
+          : prev.messages;
+        return { ...prev, messages: [...filtered, message] };
       });
     });
   }, []);
 
   const startPipelineRaw = useCallback(async (opts: StartPipelineOptions) => {
+    // Optimistically append the user message so the chat updates immediately. The
+    // backend writes its own server copy; observeMessages drops the local one when
+    // the persisted message arrives.
+    const optimisticUser = buildLocalMessage('', 'user', opts.topic);
     setState((prev) => ({
       ...prev,
       status: 'running',
-      messages: [],
+      messages: [optimisticUser],
       resultMapJson: null,
       resultValidationJson: null,
       error: null,
@@ -220,6 +241,7 @@ export function useAgenticPipeline() {
       ...prev,
       sessionId,
       status: 'running',
+      messages: [...prev.messages, buildLocalMessage(sessionId, 'user', input.instruction)],
     }));
 
     try {
