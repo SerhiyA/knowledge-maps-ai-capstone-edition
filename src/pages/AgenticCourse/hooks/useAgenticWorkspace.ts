@@ -40,8 +40,9 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
 
   const effectiveCourseId = courseId || creation.createdCourseId;
 
-  useSessionReattach({
+  const { hasResolved: reattachResolved } = useSessionReattach({
     courseId: effectiveCourseId ?? undefined,
+    conceptKey,
     attachToSession: pipeline.attachToSession,
     hasActiveSession: !!pipeline.sessionId,
   });
@@ -61,7 +62,7 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
     navigate,
   });
 
-  useChildMapPrepopulation({ courseId, conceptKey, routeState, pipeline, loadedCourse });
+  useChildMapPrepopulation({ courseId, conceptKey, routeState, pipeline, loadedCourse, reattachResolved });
 
   const onApplied = useCallback(() => {
     loadedCourse.refresh();
@@ -198,7 +199,10 @@ export function useAgenticWorkspace({ courseId, conceptKey, routeState, navigate
   }, [pipeline.resultValidationJson]);
 
   const isViewingExistingMap = loadState.status === 'loaded';
-  const canSaveTransient = !isViewingExistingMap && (validation?.verdict === 'PASS' || validation?.verdict === 'PATCH');
+  // The validation badge already communicates verdict (PASS/PATCH/REJECT_*); the user
+  // gets to decide whether to keep a sub-par map. Gating on verdict left them stuck
+  // when the pipeline couldn't converge — the map was visible but unsaveable.
+  const canSaveTransient = !isViewingExistingMap && !!pipeline.resultMapJson;
   const showGenerateAll = loadState.status === 'loaded';
 
   const selectedDbNode = selectedArticle.selectedDbNode;

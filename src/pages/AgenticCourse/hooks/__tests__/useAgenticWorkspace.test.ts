@@ -65,7 +65,7 @@ vi.mock('.././useMapRevisionSession', () => ({
   useMapRevisionSession: () => ({ getOrCreateSessionFor, reset: resetRevisionSession }),
 }));
 
-vi.mock('../useSessionReattach', () => ({ useSessionReattach: vi.fn() }));
+vi.mock('../useSessionReattach', () => ({ useSessionReattach: vi.fn(() => ({ hasResolved: true })) }));
 
 const applyHookApply = vi.fn();
 vi.mock('../useApplyRevision', () => ({
@@ -183,6 +183,41 @@ describe('useAgenticWorkspace.handleSendMessage routing', () => {
     const { result } = renderHook(() => useAgenticWorkspace({ courseId: 'c1', conceptKey: undefined, routeState: null, navigate: vi.fn() }));
     expect(result.current.revisionDraftActive).toBe(true);
     expect(result.current.map.map?.nodes[0].label).toBe('New Root');
+  });
+
+  describe('transient-save (Story A) — save offered regardless of verdict', () => {
+    const transientPipeline = (resultValidationJson: string | null) => ({
+      ...defaultPipeline,
+      sessionId: 'sess-transient',
+      status: 'completed' as const,
+      resultMapJson: JSON.stringify({ nodes: [{ id: 1, label: 'A', description: '' }], edges: [] }),
+      resultValidationJson: resultValidationJson as null, // widen for the mock shape
+    });
+
+    it('exposes a save button when verdict is PASS', () => {
+      useAgenticPipelineMock.mockImplementation(() => transientPipeline(JSON.stringify({ verdict: 'PASS' })));
+      const { result } = renderHook(() => useAgenticWorkspace({ courseId: undefined, conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+      expect(result.current.map.save).toBeDefined();
+      expect(result.current.map.save?.mode).toBeUndefined(); // transient mode (not apply)
+    });
+
+    it('exposes a save button when verdict is REJECT_QUALITY (user decides whether to keep it)', () => {
+      useAgenticPipelineMock.mockImplementation(() => transientPipeline(JSON.stringify({ verdict: 'REJECT_QUALITY' })));
+      const { result } = renderHook(() => useAgenticWorkspace({ courseId: undefined, conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+      expect(result.current.map.save).toBeDefined();
+    });
+
+    it('exposes a save button when verdict is REJECT_STRUCTURAL', () => {
+      useAgenticPipelineMock.mockImplementation(() => transientPipeline(JSON.stringify({ verdict: 'REJECT_STRUCTURAL' })));
+      const { result } = renderHook(() => useAgenticWorkspace({ courseId: undefined, conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+      expect(result.current.map.save).toBeDefined();
+    });
+
+    it('does NOT expose a save button when there is no result map yet', () => {
+      useAgenticPipelineMock.mockImplementation(() => ({ ...defaultPipeline, sessionId: null, status: 'idle' as const, resultMapJson: null }));
+      const { result } = renderHook(() => useAgenticWorkspace({ courseId: undefined, conceptKey: undefined, routeState: null, navigate: vi.fn() }));
+      expect(result.current.map.save).toBeUndefined();
+    });
   });
 
   it('exposes save with mode=apply when a saved-map draft exists', async () => {

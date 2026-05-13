@@ -169,6 +169,8 @@ export function useAgenticPipeline() {
         threadId: `thread_${Date.now()}`,
         userId: 'local',
         courseId: opts.courseId,
+        parentConceptKey: opts.parentConceptKey ?? null,
+        compositeMapId: opts.compositeMapId ?? null,
       });
 
       setState((prev) => ({

@@ -6,13 +6,18 @@ import { buildPolishNotes } from './buildPolishNotes';
 /**
  * Graceful-exit node fired when the global Architect attempt cap is reached.
  *
- * - On `PATCH` (the common case once Layer A is in): the current map is
- *   usable, so we accept it. We tell the user we're stopping at the cap and
- *   do NOT set `error` — the session will finalize with the last patched map.
- * - On `REJECT_*`: the last Architect output failed structural or quality
- *   checks, so we have nothing usable to return. We surface an error so
- *   `finalizeSession` propagates a clear failure rather than the pipeline
- *   silently returning a broken map.
+ * We always finalize as COMPLETED with the last generated map so the user can
+ * see and decide what to do — saving a flawed map is a valid choice when the
+ * alternative is regenerating from scratch. The validation badge (PASS / PATCH
+ * / REJECT_*) carries the quality signal; the chat message carries the
+ * narrative.
+ *
+ * - PATCH: usable map, low-key "ready" framing.
+ * - REJECT_*: best-effort framing — tell the user it didn't converge but the
+ *   map is still there to save or discard. We do NOT set `error`; that would
+ *   make `finalizeSession` write `status=ERROR` and skip persisting
+ *   `resultMapJson` / `resultValidationJson`, which strips the user's ability
+ *   to save the map at all.
  */
 export async function capExceededNode(
   state: typeof PipelineState.State,
@@ -30,11 +35,8 @@ export async function capExceededNode(
   await writeMessage(
     state.sessionId,
     'assistant',
-    `Stopped after ${MAX_ARCHITECT_ATTEMPTS} attempts: the latest map failed validation (${verdict ?? 'unknown'}) and could not be repaired. Try narrowing the topic scope or using different source material.`,
+    `Stopped after ${MAX_ARCHITECT_ATTEMPTS} attempts: the latest map did not converge (verdict: ${verdict ?? 'unknown'}). Showing the best-effort result — you can save it as-is, refine it with a follow-up message, or start over.`,
     'Pipeline',
   );
-  return {
-    currentAgent: 'Pipeline',
-    error: `Pipeline did not converge within ${MAX_ARCHITECT_ATTEMPTS} attempts (last verdict: ${verdict ?? 'unknown'})`,
-  };
+  return { currentAgent: 'Pipeline' };
 }

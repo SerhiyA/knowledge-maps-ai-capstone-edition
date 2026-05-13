@@ -22,20 +22,22 @@ export class AgenticPipelineService {
 
   async createSession(input: CreateSessionInput): Promise<string> {
     const now = new Date().toISOString();
-    
+
     const { data } = await this.client.models.AgenticSession.create({
       threadId: input.threadId,
       status: 'RUNNING',
       userId: input.userId,
       courseId: input.courseId,
+      parentConceptKey: input.parentConceptKey ?? null,
+      compositeMapId: input.compositeMapId ?? null,
       createdAt: now,
       updatedAt: now,
     } as any);
-    
+
     const sessionId = (data as any)?.id;
-    
+
     if (!sessionId) throw new Error('Failed to create agentic session');
-    
+
     return sessionId;
   }
 
@@ -164,7 +166,10 @@ export class AgenticPipelineService {
     });
   }
 
-  async findActiveSessionForCourse(courseId: string): Promise<{
+  async findActiveSessionForCourse(
+    courseId: string,
+    parentConceptKey?: string | null,
+  ): Promise<{
     sessionId: string;
     status: SessionStatus;
     resultMapJson: string | null;
@@ -176,6 +181,7 @@ export class AgenticPipelineService {
       id: string;
       status: string;
       consumed?: boolean | null;
+      parentConceptKey?: string | null;
       createdAt: string;
       resultMapJson?: string | null;
       resultValidationJson?: string | null;
@@ -184,8 +190,14 @@ export class AgenticPipelineService {
 
     // Reattach to anything that isn't ERROR and isn't yet consumed (saved/applied/discarded).
     // Includes COMPLETED sessions whose result is still pending user action.
+    //
+    // Also disambiguate by `parentConceptKey` so a root-map URL never attaches to a
+    // child-map session (and vice versa) — without this, the apply-revision flow could
+    // overwrite the root map with an unsaved child map's content. See `useSessionReattach`.
+    const targetParentKey = parentConceptKey ?? null;
     const active = sessions
       .filter((s) => s.status !== 'ERROR' && !s.consumed)
+      .filter((s) => (s.parentConceptKey ?? null) === targetParentKey)
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
     const head = active[0];

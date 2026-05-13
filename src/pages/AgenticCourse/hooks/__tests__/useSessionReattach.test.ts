@@ -36,7 +36,7 @@ describe('useSessionReattach', () => {
     renderHook(() => useSessionReattach({ courseId: 'c1', attachToSession, hasActiveSession: false }));
     // Flush the first attempt's promise chain.
     await flushMicrotasks();
-    expect(findActiveSessionForCourse).toHaveBeenCalledWith('c1');
+    expect(findActiveSessionForCourse).toHaveBeenCalledWith('c1', undefined);
     expect(attachToSession).toHaveBeenCalledWith('s1');
   });
 
@@ -101,7 +101,7 @@ describe('useSessionReattach', () => {
     rerender({ courseId: 'c2', hasActiveSession: false });
     await flushMicrotasks();
     expect(findActiveSessionForCourse).toHaveBeenCalledTimes(2);
-    expect(findActiveSessionForCourse).toHaveBeenLastCalledWith('c2');
+    expect(findActiveSessionForCourse).toHaveBeenLastCalledWith('c2', undefined);
   });
 
   it('does not call attachToSession if the courseId changed before the lookup resolved (cancellation)', async () => {
@@ -181,5 +181,133 @@ describe('useSessionReattach', () => {
     await flushMicrotasks();
     // Still only 1 call — retries cancelled.
     expect(findActiveSessionForCourse).toHaveBeenCalledTimes(1);
+  });
+
+  describe('conceptKey scoping', () => {
+    it('forwards conceptKey to findActiveSessionForCourse so a child URL only picks up matching sessions', async () => {
+      findActiveSessionForCourse.mockResolvedValueOnce(null);
+      renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        conceptKey: 'algorithms',
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      await flushMicrotasks();
+      expect(findActiveSessionForCourse).toHaveBeenCalledWith('c1', 'algorithms');
+    });
+
+    it('passes undefined conceptKey through (root URL → root-only sessions)', async () => {
+      findActiveSessionForCourse.mockResolvedValueOnce(null);
+      renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      await flushMicrotasks();
+      expect(findActiveSessionForCourse).toHaveBeenCalledWith('c1', undefined);
+    });
+
+    it('re-fires when conceptKey changes', async () => {
+      findActiveSessionForCourse.mockResolvedValue(null);
+      const { rerender } = renderHook(
+        ({ courseId, conceptKey, hasActiveSession }: { courseId: string; conceptKey?: string; hasActiveSession: boolean }) =>
+          useSessionReattach({ courseId, conceptKey, attachToSession, hasActiveSession }),
+        { initialProps: { courseId: 'c1', conceptKey: undefined as string | undefined, hasActiveSession: false } },
+      );
+      await flushMicrotasks();
+      expect(findActiveSessionForCourse).toHaveBeenLastCalledWith('c1', undefined);
+
+      rerender({ courseId: 'c1', conceptKey: 'algorithms', hasActiveSession: false });
+      await flushMicrotasks();
+      expect(findActiveSessionForCourse).toHaveBeenLastCalledWith('c1', 'algorithms');
+    });
+  });
+
+  describe('hasResolved signal', () => {
+    it('starts as false and stays false while the first lookup is in-flight', async () => {
+      let resolveLookup: (val: any) => void = () => {};
+      findActiveSessionForCourse.mockImplementationOnce(
+        () => new Promise((r) => { resolveLookup = r; }),
+      );
+      const { result } = renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      // First lookup hasn't resolved yet.
+      expect(result.current.hasResolved).toBe(false);
+      // Resolve it later to clean up.
+      resolveLookup(null);
+    });
+
+    it('becomes true after lookup completes with a session', async () => {
+      findActiveSessionForCourse.mockResolvedValueOnce({
+        sessionId: 's1', status: 'running', resultMapJson: null, resultValidationJson: null, vectorStoreId: null,
+      });
+      const { result, rerender } = renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      await flushMicrotasks();
+      rerender();
+      expect(result.current.hasResolved).toBe(true);
+    });
+
+    it('becomes true after all retries fail', async () => {
+      findActiveSessionForCourse.mockResolvedValue(null);
+      const { result, rerender } = renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(800);
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(1500);
+      await flushMicrotasks();
+      rerender();
+      expect(result.current.hasResolved).toBe(true);
+    });
+
+    it('is true immediately when reattach is skipped (no courseId / already has active session)', async () => {
+      const { result } = renderHook(() => useSessionReattach({
+        courseId: undefined,
+        attachToSession,
+        hasActiveSession: false,
+      }));
+      expect(result.current.hasResolved).toBe(true);
+
+      const { result: result2 } = renderHook(() => useSessionReattach({
+        courseId: 'c1',
+        attachToSession,
+        hasActiveSession: true,
+      }));
+      expect(result2.current.hasResolved).toBe(true);
+    });
+
+    it('resets to false when courseId changes (new lookup pending)', async () => {
+      findActiveSessionForCourse.mockResolvedValue(null);
+      const { result, rerender } = renderHook(
+        ({ courseId }: { courseId: string }) =>
+          useSessionReattach({ courseId, attachToSession, hasActiveSession: false }),
+        { initialProps: { courseId: 'c1' } },
+      );
+      // Resolve c1.
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(2400);
+      await flushMicrotasks();
+      rerender({ courseId: 'c1' });
+      expect(result.current.hasResolved).toBe(true);
+
+      // Switch course — should reset.
+      let resolveLookup: (val: any) => void = () => {};
+      findActiveSessionForCourse.mockImplementationOnce(
+        () => new Promise((r) => { resolveLookup = r; }),
+      );
+      rerender({ courseId: 'c2' });
+      expect(result.current.hasResolved).toBe(false);
+      resolveLookup(null);
+    });
   });
 });

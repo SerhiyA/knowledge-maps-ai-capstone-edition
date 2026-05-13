@@ -135,6 +135,10 @@ const schema = a
         resultValidationJson: a.string(),
         vectorStoreId: a.string(),
         consumed: a.boolean(),
+        // Disambiguates root-map sessions (null) from child-map sessions (set to the parent's
+        // concept key). Reattach uses this so a root URL doesn't pick up a child session.
+        parentConceptKey: a.string(),
+        compositeMapId: a.id(),
         messages: a.hasMany('AgenticMessage', 'sessionId'),
         createdAt: a.datetime().required(),
         updatedAt: a.datetime().required(),

@@ -44,6 +44,44 @@ describe('AgenticPipelineService.reviseMap', () => {
   });
 });
 
+describe('AgenticPipelineService.createSession', () => {
+  it('writes parentConceptKey and compositeMapId to the new session row', async () => {
+    const create = vi.fn(async () => ({ data: { id: 'new-session' } }));
+    const fakeClient = { models: { AgenticSession: { create } } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.createSession({
+      threadId: 't1',
+      userId: 'u1',
+      courseId: 'c1',
+      parentConceptKey: 'algorithms',
+      compositeMapId: 'cm-9',
+    });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const arg = (create.mock.calls as any)[0][0];
+    expect(arg.parentConceptKey).toBe('algorithms');
+    expect(arg.compositeMapId).toBe('cm-9');
+    expect(arg.courseId).toBe('c1');
+  });
+
+  it('writes parentConceptKey=null and compositeMapId=null for a root-map session', async () => {
+    const create = vi.fn(async () => ({ data: { id: 'new-session' } }));
+    const fakeClient = { models: { AgenticSession: { create } } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.createSession({
+      threadId: 't1',
+      userId: 'u1',
+      courseId: 'c1',
+    });
+
+    const arg = (create.mock.calls as any)[0][0];
+    expect(arg.parentConceptKey).toBeNull();
+    expect(arg.compositeMapId).toBeNull();
+  });
+});
+
 describe('AgenticPipelineService.findActiveSessionForCourse', () => {
   it('returns null when no sessions exist', async () => {
     const listAgenticSessionByCourseId = vi.fn(async () => ({ data: [], nextToken: null }));
@@ -53,6 +91,56 @@ describe('AgenticPipelineService.findActiveSessionForCourse', () => {
     const service = new AgenticPipelineService(fakeClient);
     const result = await service.findActiveSessionForCourse('c1');
     expect(result).toBeNull();
+  });
+
+  describe('parentConceptKey filtering (data-loss guard)', () => {
+    it('on root-map context, ignores sessions that have a parentConceptKey set', async () => {
+      const listAgenticSessionByCourseId = vi.fn(async () => ({
+        data: [
+          { id: 's-child', status: 'COMPLETED', consumed: false, parentConceptKey: 'algorithms', createdAt: '2026-05-09T12:00:00Z', resultMapJson: '{}', resultValidationJson: null, vectorStoreId: null },
+          { id: 's-root',  status: 'COMPLETED', consumed: false, parentConceptKey: null,         createdAt: '2026-05-09T10:00:00Z', resultMapJson: '{}', resultValidationJson: null, vectorStoreId: null },
+        ],
+        nextToken: null,
+      }));
+      const fakeClient = { models: { AgenticSession: { listAgenticSessionByCourseId } } } as any;
+      const service = new AgenticPipelineService(fakeClient);
+
+      const result = await service.findActiveSessionForCourse('c1');
+
+      expect(result?.sessionId).toBe('s-root');
+    });
+
+    it('on child-map context, only returns a session with a matching parentConceptKey', async () => {
+      const listAgenticSessionByCourseId = vi.fn(async () => ({
+        data: [
+          { id: 's-other-child', status: 'RUNNING', consumed: false, parentConceptKey: 'data-structures', createdAt: '2026-05-09T12:00:00Z', resultMapJson: null, resultValidationJson: null, vectorStoreId: null },
+          { id: 's-target',      status: 'RUNNING', consumed: false, parentConceptKey: 'algorithms',      createdAt: '2026-05-09T11:00:00Z', resultMapJson: null, resultValidationJson: null, vectorStoreId: null },
+          { id: 's-root',        status: 'RUNNING', consumed: false, parentConceptKey: null,              createdAt: '2026-05-09T10:00:00Z', resultMapJson: null, resultValidationJson: null, vectorStoreId: null },
+        ],
+        nextToken: null,
+      }));
+      const fakeClient = { models: { AgenticSession: { listAgenticSessionByCourseId } } } as any;
+      const service = new AgenticPipelineService(fakeClient);
+
+      const result = await service.findActiveSessionForCourse('c1', 'algorithms');
+
+      expect(result?.sessionId).toBe('s-target');
+    });
+
+    it('on child-map context, returns null when no session matches the parentConceptKey', async () => {
+      const listAgenticSessionByCourseId = vi.fn(async () => ({
+        data: [
+          { id: 's-root', status: 'RUNNING', consumed: false, parentConceptKey: null, createdAt: '2026-05-09T10:00:00Z', resultMapJson: null, resultValidationJson: null, vectorStoreId: null },
+        ],
+        nextToken: null,
+      }));
+      const fakeClient = { models: { AgenticSession: { listAgenticSessionByCourseId } } } as any;
+      const service = new AgenticPipelineService(fakeClient);
+
+      const result = await service.findActiveSessionForCourse('c1', 'algorithms');
+
+      expect(result).toBeNull();
+    });
   });
 
   it('returns null when only ERROR or consumed sessions exist', async () => {

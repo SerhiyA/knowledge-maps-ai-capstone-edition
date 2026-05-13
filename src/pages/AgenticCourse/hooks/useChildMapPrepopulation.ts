@@ -16,6 +16,10 @@ interface UseChildMapPrepopulationArgs {
   routeState: ChildMapRouteState | null;
   pipeline: Pipeline;
   loadedCourse: LoadedCourseHook;
+  // Set by useSessionReattach. The course-mode auto-start MUST wait for this to be true,
+  // otherwise a reload of a child-map URL whose session is still re-attachable kicks off
+  // a brand new generation while reattach is still mid-flight.
+  reattachResolved: boolean;
 }
 
 export function useChildMapPrepopulation({
@@ -24,6 +28,7 @@ export function useChildMapPrepopulation({
   routeState,
   pipeline,
   loadedCourse,
+  reattachResolved,
 }: UseChildMapPrepopulationArgs) {
   // Pre-populate chat for child map generation entered via in-app navigation with route state.
   const hasPrePopulated = useRef(false);
@@ -49,6 +54,12 @@ export function useChildMapPrepopulation({
   useEffect(() => {
     if (hasPrePopulatedCourse.current) return;
     if (!courseId || !conceptKey || loadedCourse.state.status !== 'child-map-missing') return;
+    // Reload guards:
+    //   1. If reattach already produced a sessionId, this child map is already live — don't start a new one.
+    //   2. If reattach is still resolving, wait. Starting now races a possibly-successful reattach,
+    //      ending up with two parallel pipelines (the symptom: page generates the map twice on reload).
+    if (pipeline.sessionId) return;
+    if (!reattachResolved) return;
     hasPrePopulatedCourse.current = true;
 
     const childMapState = loadedCourse.state;
@@ -77,5 +88,5 @@ export function useChildMapPrepopulation({
       parentConceptKey: conceptKey,
       compositeMapId: childMapState.compositeMapId,
     });
-  }, [courseId, conceptKey, loadedCourse.state, pipeline.addLocalMessage, pipeline.startChildMap]);
+  }, [courseId, conceptKey, loadedCourse.state, pipeline.addLocalMessage, pipeline.startChildMap, pipeline.sessionId, reattachResolved]);
 }

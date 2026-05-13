@@ -12,6 +12,10 @@ export interface CreateSessionInput {
   threadId: string;
   userId: string;
   courseId?: string;
+  // Null/omitted → root-map session. Set → child-map session bound to that concept.
+  // Stored on the row so reattach can disambiguate child sessions from the parent course's root session.
+  parentConceptKey?: string | null;
+  compositeMapId?: string | null;
 }
 
 export interface StartMapGenerationInput {

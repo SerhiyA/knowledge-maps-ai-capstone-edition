@@ -72,25 +72,27 @@ describe('capExceededNode', () => {
     expect(content).toMatch(/ask me/i);
   });
 
-  it('on REJECT_STRUCTURAL: writes a "did not converge" message and sets error so finalizeSession surfaces it', async () => {
+  it('on REJECT_STRUCTURAL: writes a warning but does NOT set error — user gets the best-effort map to save or discard', async () => {
     writeMessageMock.mockClear();
     const result = await capExceededNode({
       sessionId: 'sess-2',
       validationResult: { verdict: 'REJECT_STRUCTURAL', tier1: null, tier2: null, tier3: null },
     } as any);
 
-    expect(result.error).toBeTruthy();
+    expect(result.error).toBeFalsy();
     expect(writeMessageMock).toHaveBeenCalledTimes(1);
-    expect(writeMessageMock.mock.calls[0][2]).toMatch(/did not converge|stopped|failed/i);
+    // Warning text still makes the failure visible to the user.
+    expect(writeMessageMock.mock.calls[0][2]).toMatch(/did not converge|stopped|best[- ]?effort|REJECT_STRUCTURAL/i);
   });
 
-  it('on REJECT_QUALITY: same error treatment as REJECT_STRUCTURAL', async () => {
+  it('on REJECT_QUALITY: same best-effort treatment as REJECT_STRUCTURAL', async () => {
     writeMessageMock.mockClear();
     const result = await capExceededNode({
       sessionId: 'sess-3',
       validationResult: { verdict: 'REJECT_QUALITY', tier1: null, tier2: null, tier3: null },
     } as any);
 
-    expect(result.error).toBeTruthy();
+    expect(result.error).toBeFalsy();
+    expect(writeMessageMock.mock.calls[0][2]).toMatch(/REJECT_QUALITY|best[- ]?effort|did not converge|stopped/i);
   });
 });
