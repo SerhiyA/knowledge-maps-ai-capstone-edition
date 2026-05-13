@@ -11,7 +11,7 @@ vi.mock('../../../_shared/utils/agenticMessages', () => ({
 import { capExceededNode } from '../capExceeded';
 
 describe('capExceededNode', () => {
-  it('on PATCH: writes an "accepting current map" message and does NOT set error', async () => {
+  it('on PATCH with no extra findings: writes a short ready message and does NOT set error', async () => {
     writeMessageMock.mockClear();
     const result = await capExceededNode({
       sessionId: 'sess-1',
@@ -23,8 +23,53 @@ describe('capExceededNode', () => {
     const [sessionId, role, content, agent] = writeMessageMock.mock.calls[0];
     expect(sessionId).toBe('sess-1');
     expect(role).toBe('assistant');
-    expect(content).toMatch(/accept|current map|best result/i);
+    expect(content).toMatch(/ready/i);
     expect(agent).toBe('Pipeline');
+  });
+
+  it('on PATCH with findings: appends polish notes (contradictions, ungrounded, missing, weak dims)', async () => {
+    writeMessageMock.mockClear();
+    const result = await capExceededNode({
+      sessionId: 'sess-1',
+      validationResult: {
+        verdict: 'PATCH',
+        tier1: { passed: true, failures: [] },
+        tier2: {
+          overallVerdict: 'PATCH',
+          failedDimensions: ['hierarchicalCoherence'],
+          scores: {
+            propositionQuality: { score: 3, reasoning: 'ok' },
+            linkingWordSpecificity: { score: 3, reasoning: 'ok' },
+            hierarchicalCoherence: { score: 2, reasoning: 'some sub-trees mix abstraction levels' },
+            conceptGranularityConsistency: { score: 3, reasoning: 'ok' },
+            vocabularyCalibration: { score: 3, reasoning: 'ok' },
+            domainCoverage: { score: 3, reasoning: 'ok' },
+            promptAlignment: { score: 3, reasoning: 'ok' },
+            nodeDescriptionQuality: { score: 3, reasoning: 'ok' },
+          },
+        },
+        tier3: {
+          coverageScore: 0.7,
+          coveredConcepts: [],
+          missingConcepts: ['BASE transactions'],
+          contradictions: ['Node X contradicts the source on point Y.'],
+          ungroundedConcepts: ['Architecture Quantum'],
+        },
+      },
+    } as any);
+
+    expect(result.error).toBeFalsy();
+    const content = writeMessageMock.mock.calls[0][2];
+    // Intro confirming the map is usable.
+    expect(content).toMatch(/ready/i);
+    // Each section's actual content surfaces.
+    expect(content).toContain('Node X contradicts the source on point Y.');
+    expect(content).toContain('Architecture Quantum');
+    expect(content).toContain('BASE transactions');
+    expect(content).toContain('hierarchicalCoherence');
+    expect(content).toContain('some sub-trees mix abstraction levels');
+    // Call-to-action so user knows to use the chat to fix things.
+    expect(content).toMatch(/ask me/i);
   });
 
   it('on REJECT_STRUCTURAL: writes a "did not converge" message and sets error so finalizeSession surfaces it', async () => {

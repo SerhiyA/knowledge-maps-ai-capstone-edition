@@ -1,6 +1,7 @@
 import { writeMessage } from '../../_shared/utils/agenticMessages';
 import { MAX_ARCHITECT_ATTEMPTS } from '../evaluation/thresholds';
 import type { PipelineState } from '../graph/state';
+import { buildPolishNotes } from './buildPolishNotes';
 
 /**
  * Graceful-exit node fired when the global Architect attempt cap is reached.
@@ -19,12 +20,10 @@ export async function capExceededNode(
   const verdict = state.validationResult?.verdict;
 
   if (verdict === 'PATCH') {
-    await writeMessage(
-      state.sessionId,
-      'assistant',
-      `Reached the maximum of ${MAX_ARCHITECT_ATTEMPTS} refinement attempts. Accepting the current map as the best result. It is usable, but still has validation warnings you may want to review.`,
-      'Pipeline',
-    );
+    const polishNotes = state.validationResult ? buildPolishNotes(state.validationResult) : null;
+    const intro = `I've completed ${MAX_ARCHITECT_ATTEMPTS} rounds of refinement. Your map is ready to use.`;
+    const message = polishNotes ? `${intro}\n\n${polishNotes}` : intro;
+    await writeMessage(state.sessionId, 'assistant', message, 'Pipeline');
     return { currentAgent: 'Pipeline' };
   }
 
