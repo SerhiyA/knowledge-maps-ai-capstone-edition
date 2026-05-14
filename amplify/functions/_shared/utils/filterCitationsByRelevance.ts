@@ -31,14 +31,28 @@ function buildPrompt(citations: SourceCitation[], ctx: JudgeContext): string {
 Article topic: ${ctx.topic}
 Topic context: ${ctx.description}
 
-Below are candidate citation chunks retrieved from source files. For each numbered citation, decide whether it is USEFUL CONTENT about the topic, or NOISE (table of contents, page header, vocabulary/index entry, copyright notice, navigation text, citations-only block, glossary stub).
+Below are candidate citation chunks retrieved from source files. For each numbered citation, decide whether it is USEFUL CONTENT from the source material, or NOISE.
+
+NOISE categories (reject):
+1. Table of contents — both dotted-leader and non-dotted TOC rows, and multi-line contents blocks.
+2. Index / glossary / vocabulary entries — page-number lists, "see also" cross-refs.
+3. Navigation, page headers/footers, copyright notices.
+4. AI-assistant / model response prose — text that reads like an LLM reply rather than book content. These are particularly tricky because they often talk fluently about the topic.
+5. Bare section headings without body text — a heading-only chunk has no substance to cite.
+6. Citations-only blocks (footnotes, bibliography rows).
 
 Examples of NOISE:
-- "Chapter 5 ......................................................... 88"
-- "ethics — see chapters 3, 5, 11"
-- "Index: A — Aristotle 12, autonomy 45, axiology 78"
-- "Table of Contents"
-- "Copyright © 2024"
+- "Chapter 5 ......................................................... 88"                          (dotted TOC row)
+- "Chapter 5: Building event pipelines    88"                                                       (non-dotted TOC row)
+- "Contents\\n1 Introduction 1\\n2 Observability 23\\n3 Pipelines 47"                                 (multi-line contents block)
+- "ethics — see chapters 3, 5, 11"                                                                  (index cross-ref)
+- "Index: A — Aristotle 12, autonomy 45, axiology 78"                                               (index entry)
+- "Table of Contents"                                                                               (TOC heading)
+- "Copyright © 2024"                                                                                (front matter)
+- "Here's the most relevant source material I found on observability for event-driven systems. The clearest statement is from the…"   (AI-assistant prose — reject even though it names the topic)
+- "Based on the search results, the book covers three main areas…"                                  (model response, not source text)
+- "## Core definition and tooling requirements"                                                     (heading-only, no body)
+- "Observability for Event-Driven Systems"                                                          (bare title/heading)
 
 Examples of USEFUL CONTENT:
 - A paragraph explaining a concept
@@ -46,10 +60,15 @@ Examples of USEFUL CONTENT:
 - A definition with substance
 - A historical or technical narrative
 
+Heuristics for distinguishing AI-assistant prose from source content:
+- First-person framing or meta-commentary ("Here's…", "I found…", "Based on the search…", "the most relevant passage…") strongly indicates a model response, not book text.
+- Markdown headings (##, ###) inside a chunk usually indicate AI output — books extract as plain text.
+- Source content describes the subject; AI prose describes what the AI is doing or what was retrieved.
+
 Return ONLY valid JSON in this shape:
 { "keep": [list of citation numbers (1-indexed) that are USEFUL CONTENT], "reason": "one short sentence about the call" }
 
-If unsure, lean toward keeping (false negatives are cheaper than false positives — wrongly dropping a real citation hurts the article more than wrongly keeping a noisy one).
+If genuinely uncertain between two real-content interpretations, lean toward keeping. But do NOT keep AI-assistant prose, TOC rows, or heading-only chunks just because they mention the topic — those are clearly noise.
 
 Citations:
 ${lines}

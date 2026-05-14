@@ -95,6 +95,25 @@ describe('filterCitationsByRelevance', () => {
     expect(promptArg).toContain('only quote, no fullText');
   });
 
+  it('prompt includes guidance against LLM-prose, bare-heading, and non-dotted TOC noise', async () => {
+    const sendPrompt = vi.fn(async () => ({ keep: [1], reason: 'ok' })) as any;
+    const ai = { sendPrompt, generateGraph: vi.fn(), generateArticle: vi.fn() } as IAiApiService;
+    await filterCitationsByRelevance(
+      [{ fileName: 'book.pdf', quote: 'anything' }],
+      { topic: 'X', description: 'd' },
+      { aiService: ai },
+    );
+    const prompt = sendPrompt.mock.calls[0][0] as string;
+    // LLM-assistant prose
+    expect(prompt).toMatch(/assistant|AI[- ]generated|model response|"Here'?s/i);
+    // Bare section heading without body
+    expect(prompt).toMatch(/heading[- ]?only|bare heading|section heading without/i);
+    // Non-dotted TOC row
+    expect(prompt).toMatch(/non[- ]?dotted|without dots|TOC row/i);
+    // Multi-line contents block
+    expect(prompt).toMatch(/multi[- ]?line|contents block|table of contents block/i);
+  });
+
   it('drops invalid kept indices (out of range / non-integer) — defensive parse', async () => {
     const ai = fakeAi({ keep: [1, 99, 0, -1, 2.5], reason: 'mixed' });
     const result = await filterCitationsByRelevance(

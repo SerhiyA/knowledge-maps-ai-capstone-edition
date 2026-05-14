@@ -66,6 +66,9 @@ function NodeSidebarCitations({
             onClick={onCitationClick ? () => onCitationClick(citation) : undefined}
           >
             <p className="text-xs font-medium text-foreground">
+              <span className="mr-1.5 font-semibold text-muted-foreground tabular-nums">
+                [{i + 1}]
+              </span>
               {citation.fileName}
               {citation.pageNumber && (
                 <span className="text-muted-foreground"> p. {citation.pageNumber}</span>

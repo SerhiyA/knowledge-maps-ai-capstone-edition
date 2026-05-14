@@ -51,7 +51,7 @@ describe('extractCitations', () => {
     expect(result[0].quote).toBe(shortText);
   });
 
-  it('annotation path produces citations without score or fullText (info not available)', () => {
+  it('ignores message-annotation citations entirely (the annotation text is LLM prose, not source content)', () => {
     const response = {
       output: [
         {
@@ -59,7 +59,30 @@ describe('extractCitations', () => {
           content: [
             {
               type: 'output_text',
-              text: 'Inline cited content.',
+              text: "Here's the most relevant source material I found on the topic. The clearest statement is from the book.",
+              annotations: [{ type: 'file_citation', filename: 'book.pdf' }],
+            },
+          ],
+        },
+      ],
+    };
+    const result = extractCitations(response);
+    expect(result).toHaveLength(0);
+  });
+
+  it('uses only file_search_call.results when both paths are present (annotations are ignored)', () => {
+    const response = {
+      output: [
+        {
+          type: 'file_search_call',
+          results: [{ filename: 'book.pdf', text: 'Real chunk from the source.', score: 0.8 }],
+        },
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: "Here's a summary of what I found in the book about the topic.",
               annotations: [{ type: 'file_citation', filename: 'book.pdf' }],
             },
           ],
@@ -68,8 +91,7 @@ describe('extractCitations', () => {
     };
     const result = extractCitations(response);
     expect(result).toHaveLength(1);
-    expect(result[0].score).toBeUndefined();
-    expect(result[0].fullText).toBeUndefined();
+    expect(result[0].quote).toBe('Real chunk from the source.');
   });
 
   it('dedupes by fileName + truncated quote', () => {

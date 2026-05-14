@@ -40,7 +40,7 @@ export function usePdfSidebar({ effectiveCourseId }: UsePdfSidebarArgs) {
 
     const decodedFileName = decodeURIComponent(citation.fileName);
     const searchText = citation.quote
-      ? citation.quote.replace(/…$/, '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+      ? citation.quote.replace(/…$/, '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400)
       : null;
 
     if (pdfSidebarFileRef.current === decodedFileName) {
