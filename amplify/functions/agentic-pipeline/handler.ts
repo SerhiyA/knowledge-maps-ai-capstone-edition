@@ -10,6 +10,7 @@ import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
 import { isRagMode, type RagMode } from '../_services/vectorStore';
+import { resolveStartRagMode } from './utils/resolveStartRagMode';
 import { buildGenerationReport, buildRevisionReport, emitMetricsReport } from './utils/metricsReport';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 import { writeStartupProgress } from './utils/startupProgress';
@@ -62,7 +63,8 @@ interface StartPipelineArgs {
   assetPaths?: string[];
   parentConceptKey?: string;
   compositeMapId?: string;
-  ragMode: RagMode;
+  /** Raw unvalidated value from the mutation arg; resolved inside handleStart. */
+  ragMode?: string;
 }
 
 interface ContinuePipelineArgs {
@@ -231,13 +233,24 @@ async function handleStart({
   compositeMapId,
   graph,
   userId,
-  ragMode,
+  ragMode: rawRagMode,
 }: StartPipelineArgs): Promise<string> {
   const assetPaths = (rawAssetPaths ?? []).filter((p) => !!p);
 
   const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
+
+  // Resolve ragMode: explicit mutation arg wins (root-create); fall back to the
+  // Course record for child/composite maps where the arg is absent but the root
+  // run already persisted the correct mode via resolveVectorStore.
+  let ragMode: RagMode;
+  if (isRagMode(rawRagMode)) {
+    ragMode = rawRagMode;
+  } else {
+    const { data: course } = await client.models.Course.get({ id: courseId });
+    ragMode = resolveStartRagMode(rawRagMode, course?.ragMode);
+  }
 
   await client.models.AgenticSession.update({
     id: sessionId,
@@ -325,8 +338,6 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
     if (!args.topic) return JSON.stringify({ error: 'topic is required for start' });
     if (!args.courseId) return JSON.stringify({ error: 'courseId is required for start' });
 
-    const ragMode: RagMode = isRagMode(args.ragMode) ? args.ragMode : 'VECTOR';
-
     return await handleStart({
       sessionId,
       topic: args.topic,
@@ -337,7 +348,7 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
       assetPaths: args.assetPaths,
       parentConceptKey: args.parentConceptKey,
       compositeMapId: args.compositeMapId,
-      ragMode,
+      ragMode: args.ragMode,
       graph,
       userId,
     });

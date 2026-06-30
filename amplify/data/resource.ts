@@ -136,7 +136,6 @@ const schema = a
         resultMapJson: a.string(),
         resultValidationJson: a.string(),
         vectorStoreId: a.string(),
-        ragMode: a.ref('RagMode'),
         consumed: a.boolean(),
         // Disambiguates root-map sessions (null) from child-map sessions (set to the parent's
         // concept key). Reattach uses this so a root URL doesn't pick up a child session.
