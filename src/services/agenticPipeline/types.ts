@@ -28,6 +28,7 @@ export interface StartMapGenerationInput {
   assetPaths?: string[] | null;
   parentConceptKey?: string | null;
   compositeMapId?: string | null;
+  ragMode?: 'VECTOR' | 'GRAPH' | null;
 }
 
 export interface ContinueMapGenerationInput {

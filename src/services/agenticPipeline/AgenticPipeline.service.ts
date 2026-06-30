@@ -124,6 +124,7 @@ export class AgenticPipelineService {
       assetPaths: input.assetPaths && input.assetPaths.length > 0 ? input.assetPaths : null,
       parentConceptKey: input.parentConceptKey ?? null,
       compositeMapId: input.compositeMapId ?? null,
+      ragMode: input.ragMode ?? null,
     });
   }
 
