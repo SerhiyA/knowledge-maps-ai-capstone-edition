@@ -20,6 +20,23 @@ describe('AgenticPipelineService.startMapGeneration (ragMode)', () => {
     );
   });
 
+  it('forwards ragMode: VECTOR when provided', async () => {
+    const startAgenticPipeline = vi.fn(async () => ({ data: 'ok' }));
+    const fakeClient = { mutations: { startAgenticPipeline } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.startMapGeneration({
+      sessionId: 's1',
+      topic: 'ML Fundamentals',
+      courseId: 'c1',
+      ragMode: 'VECTOR',
+    });
+
+    expect(startAgenticPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ ragMode: 'VECTOR' }),
+    );
+  });
+
   it('defaults ragMode to null when not provided', async () => {
     const startAgenticPipeline = vi.fn(async () => ({ data: 'ok' }));
     const fakeClient = { mutations: { startAgenticPipeline } } as any;
