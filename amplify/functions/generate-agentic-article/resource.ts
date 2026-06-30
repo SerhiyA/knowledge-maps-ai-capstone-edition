@@ -7,6 +7,9 @@ export const generateAgenticArticle = defineFunction({
   environment: {
     OPEN_API_KEY: secret('OPEN_API_KEY'),
     GEMINI_API_KEY: secret('GEMINI_API_KEY'),
+    NEO4J_URI: secret('NEO4J_URI'),
+    NEO4J_USERNAME: secret('NEO4J_USERNAME'),
+    NEO4J_PASSWORD: secret('NEO4J_PASSWORD'),
     DEBUG: process.env.DEBUG || '',
   },
   logging: {

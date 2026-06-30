@@ -2,6 +2,58 @@
 import { describe, it, expect, vi } from 'vitest';
 import { AgenticPipelineService } from '.././AgenticPipeline.service';
 
+describe('AgenticPipelineService.startMapGeneration (ragMode)', () => {
+  it('forwards ragMode: GRAPH when provided', async () => {
+    const startAgenticPipeline = vi.fn(async () => ({ data: 'ok' }));
+    const fakeClient = { mutations: { startAgenticPipeline } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.startMapGeneration({
+      sessionId: 's1',
+      topic: 'ML Fundamentals',
+      courseId: 'c1',
+      ragMode: 'GRAPH',
+    });
+
+    expect(startAgenticPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ ragMode: 'GRAPH' }),
+    );
+  });
+
+  it('forwards ragMode: VECTOR when provided', async () => {
+    const startAgenticPipeline = vi.fn(async () => ({ data: 'ok' }));
+    const fakeClient = { mutations: { startAgenticPipeline } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.startMapGeneration({
+      sessionId: 's1',
+      topic: 'ML Fundamentals',
+      courseId: 'c1',
+      ragMode: 'VECTOR',
+    });
+
+    expect(startAgenticPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ ragMode: 'VECTOR' }),
+    );
+  });
+
+  it('defaults ragMode to null when not provided', async () => {
+    const startAgenticPipeline = vi.fn(async () => ({ data: 'ok' }));
+    const fakeClient = { mutations: { startAgenticPipeline } } as any;
+    const service = new AgenticPipelineService(fakeClient);
+
+    await service.startMapGeneration({
+      sessionId: 's1',
+      topic: 'ML Fundamentals',
+      courseId: 'c1',
+    });
+
+    expect(startAgenticPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ ragMode: null }),
+    );
+  });
+});
+
 describe('AgenticPipelineService.reviseMap', () => {
   it('calls reviseAgenticMap mutation with the input args', async () => {
     const reviseAgenticMap = vi.fn(async () => ({ data: 'ok' }));

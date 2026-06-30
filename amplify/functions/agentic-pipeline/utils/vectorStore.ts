@@ -1,6 +1,6 @@
 import { env } from '$amplify/env/agentic-pipeline';
 import { getAmplifyDataClient } from '../../_shared/amplifyData';
-import { getVectorStoreService } from '../../_services/vectorStore';
+import { getVectorStoreService, type RagMode } from '../../_services/vectorStore';
 import { log } from '../../_utils/logger';
 
 export type VectorStoreResolution =
@@ -14,11 +14,12 @@ export async function resolveVectorStore(
     assetPaths: string[];
     courseId?: string;
     compositeMapId?: string;
+    ragMode?: RagMode;
   },
 ): Promise<VectorStoreResolution> {
   if (opts.assetPaths.length > 0) {
     const fileUrls = await presignAssetPaths(opts.assetPaths);
-    const id = await getVectorStoreService().createStore({
+    const id = await getVectorStoreService(opts.ragMode ?? 'VECTOR').createStore({
       name: `agentic-session-${opts.sessionId}`,
       fileUrls,
     });
@@ -28,6 +29,7 @@ export async function resolveVectorStore(
       await getAmplifyDataClient().models.Course.update({
         id: opts.courseId,
         vectorStoreId: id,
+        ragMode: opts.ragMode ?? 'VECTOR',
         updatedAt: new Date().toISOString(),
       } as any);
     }

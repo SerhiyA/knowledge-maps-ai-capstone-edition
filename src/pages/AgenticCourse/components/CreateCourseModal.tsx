@@ -32,6 +32,7 @@ export interface CourseBriefData {
   focusAreas: string;
   audienceInfo: string;
   files: File[];
+  ragMode: 'VECTOR' | 'GRAPH';
 }
 
 const TEXT_INPUT_CLASSES = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary';
@@ -42,6 +43,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting, creationPha
   const [focusAreas, setFocusAreas] = useState('');
   const [audienceInfo, setAudienceInfo] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [useGraphRag, setUseGraphRag] = useState(false);
 
   const handleSubmit = () => {
     if (!name.trim()) return;
@@ -51,6 +53,7 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting, creationPha
       focusAreas: focusAreas.trim(),
       audienceInfo: audienceInfo.trim(),
       files,
+      ragMode: useGraphRag ? 'GRAPH' : 'VECTOR',
     });
   };
 
@@ -115,14 +118,28 @@ const CreateCourseModal = ({ open, onCancel, onSubmit, isSubmitting, creationPha
             </FormField>
           </div>
 
-          <FormField label="Add assets to generate course from (optional)">
-            <FileDropzone
-              files={files}
-              onAddFiles={addFiles}
-              onRemove={removeFile}
-              disabled={isSubmitting}
-            />
-          </FormField>
+          <div className="space-y-4">
+            <FormField label="Add assets to generate course from (optional)">
+              <FileDropzone
+                files={files}
+                onAddFiles={addFiles}
+                onRemove={removeFile}
+                disabled={isSubmitting}
+              />
+            </FormField>
+
+            <FormField label="Retrieval engine">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={useGraphRag}
+                  onChange={(e) => setUseGraphRag(e.target.checked)}
+                  disabled={isSubmitting}
+                />
+                <span>Use Graph RAG (experimental)</span>
+              </label>
+            </FormField>
+          </div>
         </div>
 
         <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-border">

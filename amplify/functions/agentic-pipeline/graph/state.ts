@@ -1,4 +1,5 @@
 import { Annotation } from '@langchain/langgraph';
+import type { RagMode } from '../../_services/vectorStore';
 
 export interface GenerationBrief {
   confirmedTopic: string;
@@ -122,6 +123,10 @@ export const PipelineState = Annotation.Root({
   vectorStoreId: Annotation<string | null>({
     reducer: (_prev, next) => next,
     default: () => null,
+  }),
+  ragMode: Annotation<RagMode>({
+    reducer: (_prev, next) => next,
+    default: () => 'VECTOR',
   }),
   parentConceptKey: Annotation<string | null>({
     reducer: (_prev, next) => next,

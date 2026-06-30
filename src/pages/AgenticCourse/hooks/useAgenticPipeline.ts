@@ -51,6 +51,7 @@ interface StartPipelineOptions {
   assetPaths?: string[];
   parentConceptKey?: string;
   compositeMapId?: string;
+  ragMode?: 'VECTOR' | 'GRAPH';
 }
 
 export interface StartNewCourseInput {
@@ -60,6 +61,7 @@ export interface StartNewCourseInput {
   focusAreas: string;
   audienceInfo: string;
   assetPaths?: string[];
+  ragMode?: 'VECTOR' | 'GRAPH';
 }
 
 export interface StartChildMapInput {
@@ -190,6 +192,7 @@ export function useAgenticPipeline() {
         assetPaths: opts.assetPaths ?? null,
         parentConceptKey: opts.parentConceptKey ?? null,
         compositeMapId: opts.compositeMapId ?? null,
+        ragMode: opts.ragMode ?? null,
       });
 
       setAttachedFiles([]);
@@ -331,6 +334,7 @@ export function useAgenticPipeline() {
     focusAreas: input.focusAreas,
     audienceInfo: input.audienceInfo,
     assetPaths: input.assetPaths,
+    ragMode: input.ragMode,
   }), [startPipelineRaw]);
 
   const startChildMap = useCallback((input: StartChildMapInput) => startPipelineRaw({

@@ -9,6 +9,9 @@ import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
+import { isRagMode, type RagMode } from '../_services/vectorStore';
+import { resolveStartRagMode } from './utils/resolveStartRagMode';
+import { buildGenerationReport, buildRevisionReport, emitMetricsReport } from './utils/metricsReport';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 import { writeStartupProgress } from './utils/startupProgress';
 
@@ -42,6 +45,8 @@ interface AgenticPipelineArgs {
   compositeMapId?: string;
   // Revise: optional saved-map source. When present, load from rows; when absent, use transient session map.
   mapId?: string;
+  // RAG engine selection. Validated server-side; defaults to 'VECTOR'.
+  ragMode?: string;
 }
 
 type AgenticPipelineEvent = AppSyncResolverEvent<AgenticPipelineArgs>;
@@ -58,6 +63,8 @@ interface StartPipelineArgs {
   assetPaths?: string[];
   parentConceptKey?: string;
   compositeMapId?: string;
+  /** Raw unvalidated value from the mutation arg; resolved inside handleStart. */
+  ragMode?: string;
 }
 
 interface ContinuePipelineArgs {
@@ -71,6 +78,7 @@ async function finalizeSession(
   graph: AnyCompiledGraph,
   threadConfig: ThreadConfig,
   vectorStoreId: string | null,
+  ragMode: RagMode = 'VECTOR',
 ): Promise<string> {
   const snapshot = await graph.getState(threadConfig);
   // langgraph's snapshot.tasks is loosely typed; we only care whether any task has
@@ -87,6 +95,36 @@ async function finalizeSession(
   if (result.error) {
     await updateSessionStatus(sessionId, 'ERROR', { statusMessage: result.error });
     return JSON.stringify({ sessionId, status: 'ERROR', error: result.error });
+  }
+
+  // Emit [METRICS-REPORT] so VECTOR and GRAPH cohorts can be compared.
+  const nodeCount: number = result.generatedMap?.nodes?.length ?? 0;
+  const edgeCount: number = result.generatedMap?.edges?.length ?? 0;
+
+  if (result.userRevisionInstruction != null) {
+    emitMetricsReport(
+      buildRevisionReport({
+        sessionId,
+        ragMode,
+        nodeCount,
+        edgeCount,
+        instructionFollowed: result.instructionCompliance?.followed ?? null,
+        vectorStoreId,
+      }),
+    );
+  } else {
+    emitMetricsReport(
+      buildGenerationReport({
+        sessionId,
+        ragMode,
+        nodeCount,
+        edgeCount,
+        patchAttempts: result.patchAttempts ?? 0,
+        architectAttempts: result.architectAttempts ?? 0,
+        validationVerdict: result.validationResult?.verdict ?? null,
+        vectorStoreId,
+      }),
+    );
   }
 
   await updateSessionStatus(sessionId, 'COMPLETED', {
@@ -112,7 +150,12 @@ async function handleContinue({
   const threadConfig: ThreadConfig = { configurable: { thread_id: session.threadId } };
   await graph.invoke(new Command({ resume: userMessage }), threadConfig);
 
-  return finalizeSession(sessionId, graph, threadConfig, null);
+  const { data: course } = session.courseId
+    ? await client.models.Course.get({ id: session.courseId })
+    : { data: null };
+  const sessionRagMode: RagMode = isRagMode(course?.ragMode) ? (course.ragMode as RagMode) : 'VECTOR';
+
+  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null, sessionRagMode);
 }
 
 interface ReviseArgs {
@@ -124,10 +167,12 @@ interface ReviseArgs {
   compositeMapId?: string;
 }
 
-async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
+async function handleRevise({ sessionId, instruction, courseId, mapId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
   const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
+
+  const { data: course } = await client.models.Course.get({ id: courseId });
 
   // Count user-role messages BEFORE writing this one. Reject if accepting this one
   // would exceed the cap. This prevents failed pipeline runs from burning slots.
@@ -156,6 +201,8 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
   const graph = buildRevisionPipeline(checkpointer);
   const threadConfig: ThreadConfig = { configurable: { thread_id: `${session.threadId}_rev_${Date.now()}` } };
 
+  const sessionRagMode: RagMode = isRagMode(course?.ragMode) ? (course.ragMode as RagMode) : 'VECTOR';
+
   await graph.invoke(
     {
       sessionId,
@@ -167,12 +214,13 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
       // Re-seed minimum brief context so userEditPatcher has it.
       generationBrief: null,
       vectorStoreId: session.vectorStoreId ?? null,
+      ragMode: sessionRagMode,
       assetPaths: [],
     },
     threadConfig,
   );
 
-  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null);
+  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null, sessionRagMode);
 }
 
 async function handleStart({
@@ -187,12 +235,24 @@ async function handleStart({
   compositeMapId,
   graph,
   userId,
+  ragMode: rawRagMode,
 }: StartPipelineArgs): Promise<string> {
   const assetPaths = (rawAssetPaths ?? []).filter((p) => !!p);
 
   const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
+
+  // Resolve ragMode: explicit mutation arg wins (root-create); fall back to the
+  // Course record for child/composite maps where the arg is absent but the root
+  // run already persisted the correct mode via resolveVectorStore.
+  let ragMode: RagMode;
+  if (isRagMode(rawRagMode)) {
+    ragMode = rawRagMode;
+  } else {
+    const { data: course } = await client.models.Course.get({ id: courseId });
+    ragMode = resolveStartRagMode(rawRagMode, course?.ragMode);
+  }
 
   await client.models.AgenticSession.update({
     id: sessionId,
@@ -214,6 +274,7 @@ async function handleStart({
     assetPaths,
     courseId,
     compositeMapId,
+    ragMode,
   });
 
   const vectorStoreId = resolution.kind !== 'none' ? resolution.id : null;
@@ -226,6 +287,7 @@ async function handleStart({
       audienceInfo: audienceInfo ?? '',
       assetPaths,
       vectorStoreId,
+      ragMode,
       sessionId,
       userId,
       parentConceptKey: parentConceptKey ?? null,
@@ -234,7 +296,7 @@ async function handleStart({
     threadConfig,
   );
 
-  return finalizeSession(sessionId, graph, threadConfig, vectorStoreId);
+  return finalizeSession(sessionId, graph, threadConfig, vectorStoreId, ragMode);
 }
 
 function extractCognitoSub(identity: AgenticPipelineEvent['identity']): string {
@@ -288,6 +350,7 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
       assetPaths: args.assetPaths,
       parentConceptKey: args.parentConceptKey,
       compositeMapId: args.compositeMapId,
+      ragMode: args.ragMode,
       graph,
       userId,
     });

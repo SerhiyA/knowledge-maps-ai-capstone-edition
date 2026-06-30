@@ -70,6 +70,7 @@ export function useCourseCreation({ courseId, conceptKey, pipeline, navigate }: 
         focusAreas: data.focusAreas,
         audienceInfo: data.audienceInfo,
         assetPaths: uploadedPaths.length > 0 ? uploadedPaths : undefined,
+        ragMode: data.ragMode,
       });
     } catch (err: any) {
       log.error('Failed to create course:', err);
