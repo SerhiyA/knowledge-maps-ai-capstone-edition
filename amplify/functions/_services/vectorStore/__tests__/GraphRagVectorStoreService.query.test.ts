@@ -16,10 +16,11 @@ vi.mock('@langchain/openai', () => ({
 describe('GraphRagVectorStoreService.query', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // neo4j returns one source chunk reachable from a seed entity
+    // neo4j returns one source chunk reachable from a seed entity.
+    // hop: 0 means a direct mention (length(path) - 1 = 0 after the off-by-one fix).
     runReadMock.mockResolvedValue({
       records: [{
-        get: (k: string) => ({ fileName: 'bio.pdf', page: 1, text: 'Mitochondria make ATP.', similarity: 0.77, hop: 1 }[k]),
+        get: (k: string) => ({ fileName: 'bio.pdf', page: 1, text: 'Mitochondria make ATP.', similarity: 0.77, hop: 0 }[k]),
       }],
     });
   });
@@ -31,7 +32,8 @@ describe('GraphRagVectorStoreService.query', () => {
     const r = await svc.query({ storeId: 'graph-1', prompt: 'mitochondria?', model: 'gpt-4o-mini' });
     expect(r.output).toContain('mitochondria');
     expect(r.citations[0]).toMatchObject({ fileName: 'bio.pdf', quote: 'Mitochondria make ATP.' });
-    expect(r.citations[0].score).toBeGreaterThan(0);
+    // hop 0 = direct mention; score must equal raw similarity (no decay applied)
+    expect(r.citations[0].score).toBeCloseTo(0.77);
     expect(r.citations[0].score).toBeLessThanOrEqual(1);
   });
 

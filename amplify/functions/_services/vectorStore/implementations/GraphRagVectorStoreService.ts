@@ -7,7 +7,9 @@ import { toCitations, type GraphSourceChunk } from './graphCitations';
 const CHUNK_SIZE = 4000;
 const EXTRACTION_MODEL = process.env.GRAPH_EXTRACTION_MODEL ?? 'gpt-4o-mini';
 const MAX_HOPS = 2;
-const SEED_K = 6;
+// Over-fetch a larger candidate pool before the graphId filter so that on a shared
+// Aura DB the top-6 results are not all from other tenants.
+const SEED_CANDIDATES = 50;
 
 export function normalizeEntityName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -40,7 +42,10 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
     for (const url of fileUrls) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Failed to fetch source ${url}: ${res.status}`);
-      const raw = await res.text();
+      const buffer = Buffer.from(await res.arrayBuffer());
+      const { default: pdfParse } = await import('pdf-parse/lib/pdf-parse.js');
+      const parsed = await pdfParse(buffer);
+      const raw = parsed.text;
       const fileName = url.split('/').pop() ?? 'source';
       const docs = chunkText(raw).map((c, idx) => new Document({ pageContent: c, metadata: { fileName, page: idx } }));
       const graphDocs = await transformer.convertToGraphDocuments(docs);
@@ -48,8 +53,6 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
       for (const gd of graphDocs) {
         const meta = (gd as any).source?.metadata ?? {};
         const chunkContent = (gd as any).source?.pageContent ?? '';
-        const [embedding] = await embeddings.embedDocuments([chunkContent]);
-
         // Source chunk node
         await runWrite(
           `MERGE (d:Source { graphId: $graphId, fileName: $fileName, page: $page })
@@ -57,7 +60,19 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
           { graphId, fileName: meta.fileName ?? fileName, page: meta.page ?? 0, text: chunkContent },
         );
 
-        for (const node of (gd as any).nodes) {
+        // Embed each entity by its name (+ description if present) so each entity
+        // gets its own vector rather than sharing the chunk embedding.
+        const nodes = (gd as any).nodes as Array<{ id: unknown; type?: string; properties?: Record<string, unknown> }>;
+        const entityTexts = nodes.map((n) => {
+          const name = normalizeEntityName(String(n.id));
+          const desc = n.properties?.['description'] ? ` ${String(n.properties['description'])}` : '';
+          return name + desc;
+        });
+        const entityEmbeddings = entityTexts.length > 0 ? await embeddings.embedDocuments(entityTexts) : [];
+
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
+          const entityEmbedding = entityEmbeddings[i];
           await runWrite(
             `MERGE (e:Entity { graphId: $graphId, canonicalId: $canonicalId })
              SET e.name = $name, e.type = $type, e.embedding = $embedding
@@ -66,7 +81,7 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
              MERGE (e)-[:MENTIONED_IN { graphId: $graphId }]->(d)`,
             {
               graphId, canonicalId: normalizeEntityName(String(node.id)),
-              name: String(node.id), type: node.type ?? 'Entity', embedding,
+              name: String(node.id), type: node.type ?? 'Entity', embedding: entityEmbedding,
               fileName: meta.fileName ?? fileName, page: meta.page ?? 0,
             },
           );
@@ -108,8 +123,8 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
        WHERE seed.graphId = $graphId
        MATCH path = (seed)-[:REL*0..${MAX_HOPS}]-(e:Entity { graphId: $graphId })-[:MENTIONED_IN]->(d:Source { graphId: $graphId })
        RETURN DISTINCT d.fileName AS fileName, d.page AS page, d.text AS text,
-              similarity, length(path) AS hop`,
-      { graphId: storeId, embedding: queryEmbedding, k: SEED_K },
+              similarity, length(path) - 1 AS hop`,
+      { graphId: storeId, embedding: queryEmbedding, k: SEED_CANDIDATES },
     );
 
     const chunks: GraphSourceChunk[] = result.records.map((rec: any) => ({

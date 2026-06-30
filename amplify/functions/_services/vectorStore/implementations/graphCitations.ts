@@ -17,9 +17,14 @@ export function normalizeScore(similarity: number, hopDistance: number): number 
 }
 
 export function toCitations(chunks: GraphSourceChunk[]): SourceCitation[] {
+  // Sort descending by normalised score so the highest-scored duplicate wins when deduping.
+  // (Neo4j RETURN order is not guaranteed, so insertion order is unreliable.)
+  const sorted = [...chunks].sort(
+    (a, b) => normalizeScore(b.similarity, b.hopDistance) - normalizeScore(a.similarity, a.hopDistance),
+  );
   const seen = new Set<string>();
   const out: SourceCitation[] = [];
-  for (const chunk of chunks) {
+  for (const chunk of sorted) {
     const quote = chunk.text.slice(0, QUOTE_CAP);
     const key = `${chunk.fileName}::${quote}`;
     if (seen.has(key)) continue;

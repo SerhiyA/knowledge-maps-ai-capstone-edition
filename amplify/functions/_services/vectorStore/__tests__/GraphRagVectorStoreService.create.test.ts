@@ -4,17 +4,20 @@ const convertMock = vi.fn();
 vi.mock('@langchain/community/experimental/graph_transformers/llm', () => ({
   LLMGraphTransformer: class { convertToGraphDocuments = convertMock; },
 }));
+
+const embedDocumentsMock = vi.fn(async (xs: string[]) => xs.map(() => [0.1, 0.2]));
 vi.mock('@langchain/openai', () => ({
   ChatOpenAI: class {},
-  OpenAIEmbeddings: class { embedDocuments = vi.fn(async (xs: string[]) => xs.map(() => [0.1, 0.2])); },
+  OpenAIEmbeddings: class { embedDocuments = embedDocumentsMock; },
 }));
+vi.mock('pdf-parse/lib/pdf-parse.js', () => ({ default: vi.fn(async () => ({ text: 'Cells contain mitochondria.' })) }));
 const runWriteMock = vi.fn(async () => ({ records: [] }));
 vi.mock('../implementations/neo4jClient', () => ({ runWrite: runWriteMock, runRead: vi.fn() }));
 
 describe('GraphRagVectorStoreService.createStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'Cells contain mitochondria.' })));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
     convertMock.mockResolvedValue([{
       nodes: [{ id: 'Cell', type: 'Concept', properties: {} }, { id: 'Mitochondria', type: 'Organelle', properties: {} }],
       relationships: [{ source: { id: 'Cell' }, target: { id: 'Mitochondria' }, type: 'CONTAINS' }],
@@ -37,6 +40,10 @@ describe('GraphRagVectorStoreService.createStore', () => {
       .filter((c) => c.includes('MENTIONED_IN') || c.includes('[r:REL'));
     expect(relWrites.length).toBeGreaterThan(0);
     expect(relWrites.every((c) => c.includes('graphId'))).toBe(true);
+    // embedDocuments is called with entity names (not chunk text)
+    expect(embedDocumentsMock).toHaveBeenCalledWith(
+      expect.arrayContaining(['cell', 'mitochondria']),
+    );
   });
 
   it('normalizeEntityName canonicalizes', async () => {
