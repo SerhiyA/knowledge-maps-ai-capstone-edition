@@ -1,16 +1,17 @@
 import { OpenAiVectorStoreService } from './implementations/OpenAiVectorStoreService';
+import { GraphRagVectorStoreService } from './implementations/GraphRagVectorStoreService';
 import type { IVectorStoreService } from './types';
+import { DEFAULT_RAG_MODE, type RagMode } from './ragMode';
 
-let memoized: IVectorStoreService | null = null;
+const memoized = new Map<RagMode, IVectorStoreService>();
 
-/**
- * Returns the active vector-store service. Today only the OpenAI implementation exists;
- * if/when another vendor's vector-store API is supported, this becomes a real factory.
- */
-export function getVectorStoreService(): IVectorStoreService {
-  if (memoized) return memoized;
-  memoized = new OpenAiVectorStoreService();
-  return memoized;
+export function getVectorStoreService(mode: RagMode = DEFAULT_RAG_MODE): IVectorStoreService {
+  const existing = memoized.get(mode);
+  if (existing) return existing;
+  const svc = mode === 'GRAPH' ? new GraphRagVectorStoreService() : new OpenAiVectorStoreService();
+  memoized.set(mode, svc);
+  return svc;
 }
 
 export type { IVectorStoreService, SourceCitation, VectorStoreQueryInput, VectorStoreQueryResult } from './types';
+export { type RagMode, isRagMode, DEFAULT_RAG_MODE } from './ragMode';
