@@ -128,10 +128,12 @@ interface ReviseArgs {
   compositeMapId?: string;
 }
 
-async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
+async function handleRevise({ sessionId, instruction, courseId, mapId, parentConceptKey, compositeMapId }: ReviseArgs): Promise<string> {
   const client = getAmplifyDataClient();
   const { data: session } = await client.models.AgenticSession.get({ id: sessionId });
   if (!session) return JSON.stringify({ error: 'Session not found' });
+
+  const { data: course } = await client.models.Course.get({ id: courseId });
 
   // Count user-role messages BEFORE writing this one. Reject if accepting this one
   // would exceed the cap. This prevents failed pipeline runs from burning slots.
@@ -160,7 +162,7 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
   const graph = buildRevisionPipeline(checkpointer);
   const threadConfig: ThreadConfig = { configurable: { thread_id: `${session.threadId}_rev_${Date.now()}` } };
 
-  const sessionRagMode: RagMode = isRagMode((session as any).ragMode) ? (session as any).ragMode : 'VECTOR';
+  const sessionRagMode: RagMode = isRagMode(course?.ragMode) ? (course.ragMode as RagMode) : 'VECTOR';
 
   await graph.invoke(
     {
