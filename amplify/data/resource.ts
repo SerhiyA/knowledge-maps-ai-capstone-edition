@@ -9,6 +9,7 @@ const schema = a
     AgenticSessionStatus: a.enum(['RUNNING', 'WAITING_FOR_INPUT', 'COMPLETED', 'ERROR']),
     AgenticMessageRole: a.enum(['user', 'assistant', 'system']),
     ArticleGenerationMode: a.enum(['skip', 'overwrite']),
+    RagMode: a.enum(['VECTOR', 'GRAPH']),
 
     Course: a
       .model({
@@ -18,6 +19,7 @@ const schema = a
         focusAreas: a.string(),
         audienceInfo: a.string(),
         vectorStoreId: a.string(),
+        ragMode: a.ref('RagMode'),
         authors: a.id().array().required(),
         compositeMaps: a.hasMany('CompositeMap', 'courseId'),
         assets: a.hasMany('CourseAsset', 'courseId'),
@@ -134,6 +136,7 @@ const schema = a
         resultMapJson: a.string(),
         resultValidationJson: a.string(),
         vectorStoreId: a.string(),
+        ragMode: a.ref('RagMode'),
         consumed: a.boolean(),
         // Disambiguates root-map sessions (null) from child-map sessions (set to the parent's
         // concept key). Reattach uses this so a root URL doesn't pick up a child session.
@@ -171,6 +174,7 @@ const schema = a
         audienceInfo: a.string(),
         courseId: a.string().required(),
         assetPaths: a.string().array(),
+        ragMode: a.string(),
         parentConceptKey: a.string(),
         compositeMapId: a.string(),
       })
