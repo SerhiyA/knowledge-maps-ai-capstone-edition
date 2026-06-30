@@ -1,0 +1,40 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const convertMock = vi.fn();
+vi.mock('@langchain/community/experimental/graph_transformers/llm', () => ({
+  LLMGraphTransformer: class { convertToGraphDocuments = convertMock; },
+}));
+vi.mock('@langchain/openai', () => ({
+  ChatOpenAI: class {},
+  OpenAIEmbeddings: class { embedDocuments = vi.fn(async (xs: string[]) => xs.map(() => [0.1, 0.2])); },
+}));
+const runWriteMock = vi.fn(async () => ({ records: [] }));
+vi.mock('../implementations/neo4jClient', () => ({ runWrite: runWriteMock, runRead: vi.fn() }));
+
+describe('GraphRagVectorStoreService.createStore', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => 'Cells contain mitochondria.' })));
+    convertMock.mockResolvedValue([{
+      nodes: [{ id: 'Cell', type: 'Concept', properties: {} }, { id: 'Mitochondria', type: 'Organelle', properties: {} }],
+      relationships: [{ source: { id: 'Cell' }, target: { id: 'Mitochondria' }, type: 'CONTAINS' }],
+      source: { pageContent: 'Cells contain mitochondria.', metadata: { fileName: 'bio.pdf' } },
+    }]);
+  });
+
+  it('returns a graphId and writes nodes tagged with it', async () => {
+    const { GraphRagVectorStoreService } = await import('../implementations/GraphRagVectorStoreService');
+    const svc = new GraphRagVectorStoreService();
+    const graphId = await svc.createStore({ name: 'bio', fileUrls: ['https://x/bio.pdf'] });
+    expect(graphId).toMatch(/^graph-/);
+    // every write call carries the graphId param
+    const calls = runWriteMock.mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every(([, params]) => (params as any).graphId === graphId)).toBe(true);
+  });
+
+  it('normalizeEntityName canonicalizes', async () => {
+    const { normalizeEntityName } = await import('../implementations/GraphRagVectorStoreService');
+    expect(normalizeEntityName('  Albert   Einstein ')).toBe('albert einstein');
+  });
+});
