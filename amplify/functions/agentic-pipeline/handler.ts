@@ -10,6 +10,7 @@ import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
 import { isRagMode, type RagMode } from '../_services/vectorStore';
+import { buildGenerationReport, buildRevisionReport, emitMetricsReport } from './utils/metricsReport';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 import { writeStartupProgress } from './utils/startupProgress';
 
@@ -75,6 +76,7 @@ async function finalizeSession(
   graph: AnyCompiledGraph,
   threadConfig: ThreadConfig,
   vectorStoreId: string | null,
+  ragMode: RagMode = 'VECTOR',
 ): Promise<string> {
   const snapshot = await graph.getState(threadConfig);
   // langgraph's snapshot.tasks is loosely typed; we only care whether any task has
@@ -91,6 +93,36 @@ async function finalizeSession(
   if (result.error) {
     await updateSessionStatus(sessionId, 'ERROR', { statusMessage: result.error });
     return JSON.stringify({ sessionId, status: 'ERROR', error: result.error });
+  }
+
+  // Emit [METRICS-REPORT] so VECTOR and GRAPH cohorts can be compared.
+  const nodeCount: number = result.generatedMap?.nodes?.length ?? 0;
+  const edgeCount: number = result.generatedMap?.edges?.length ?? 0;
+
+  if (result.userRevisionInstruction != null) {
+    emitMetricsReport(
+      buildRevisionReport({
+        sessionId,
+        ragMode,
+        nodeCount,
+        edgeCount,
+        instructionFollowed: result.instructionCompliance?.followed ?? null,
+        vectorStoreId,
+      }),
+    );
+  } else {
+    emitMetricsReport(
+      buildGenerationReport({
+        sessionId,
+        ragMode,
+        nodeCount,
+        edgeCount,
+        patchAttempts: result.patchAttempts ?? 0,
+        architectAttempts: result.architectAttempts ?? 0,
+        validationVerdict: result.validationResult?.verdict ?? null,
+        vectorStoreId,
+      }),
+    );
   }
 
   await updateSessionStatus(sessionId, 'COMPLETED', {
@@ -116,7 +148,7 @@ async function handleContinue({
   const threadConfig: ThreadConfig = { configurable: { thread_id: session.threadId } };
   await graph.invoke(new Command({ resume: userMessage }), threadConfig);
 
-  return finalizeSession(sessionId, graph, threadConfig, null);
+  return finalizeSession(sessionId, graph, threadConfig, null, 'VECTOR');
 }
 
 interface ReviseArgs {
@@ -181,7 +213,7 @@ async function handleRevise({ sessionId, instruction, courseId, mapId, parentCon
     threadConfig,
   );
 
-  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null);
+  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null, sessionRagMode);
 }
 
 async function handleStart({
@@ -246,7 +278,7 @@ async function handleStart({
     threadConfig,
   );
 
-  return finalizeSession(sessionId, graph, threadConfig, vectorStoreId);
+  return finalizeSession(sessionId, graph, threadConfig, vectorStoreId, ragMode);
 }
 
 function extractCognitoSub(identity: AgenticPipelineEvent['identity']): string {
