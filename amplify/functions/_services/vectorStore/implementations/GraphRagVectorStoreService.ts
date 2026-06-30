@@ -90,7 +90,13 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
     return graphId;
   }
 
-  async deleteStore(_storeId: string): Promise<void> { /* Task 6 */ }
+  async deleteStore(storeId: string): Promise<void> {
+    try {
+      await runWrite(`MATCH (n { graphId: $graphId }) DETACH DELETE n`, { graphId: storeId });
+    } catch {
+      // best-effort cleanup, matching IVectorStoreService contract
+    }
+  }
   async query<T = string>({ storeId, prompt, model, schema, maxOutputTokens }: VectorStoreQueryInput<T>): Promise<VectorStoreQueryResult<T>> {
     const { ChatOpenAI, OpenAIEmbeddings } = await import('@langchain/openai');
     const embeddings = new OpenAIEmbeddings();
