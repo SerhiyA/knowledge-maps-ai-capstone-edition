@@ -475,14 +475,14 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
 
       for (const gd of graphDocs) {
         const meta = (gd as any).source?.metadata ?? {};
-        const chunkText = (gd as any).source?.pageContent ?? '';
-        const [embedding] = await embeddings.embedDocuments([chunkText]);
+        const chunkContent = (gd as any).source?.pageContent ?? '';
+        const [embedding] = await embeddings.embedDocuments([chunkContent]);
 
         // Source chunk node
         await runWrite(
           `MERGE (d:Source { graphId: $graphId, fileName: $fileName, page: $page })
            SET d.text = $text`,
-          { graphId, fileName: meta.fileName ?? fileName, page: meta.page ?? 0, text: chunkText },
+          { graphId, fileName: meta.fileName ?? fileName, page: meta.page ?? 0, text: chunkContent },
         );
 
         for (const node of (gd as any).nodes) {
