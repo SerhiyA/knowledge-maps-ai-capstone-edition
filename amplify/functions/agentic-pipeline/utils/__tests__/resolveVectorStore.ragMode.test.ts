@@ -6,7 +6,7 @@ vi.mock('../../../_services/vectorStore', () => ({ getVectorStoreService: getSer
 vi.mock('../../../_shared/amplifyData', () => ({
   getAmplifyDataClient: () => ({ models: { Course: { update: vi.fn() } } }),
 }));
-vi.mock('$amplify/env/agentic-pipeline', () => ({ env: { COURSE_ASSETS_BUCKET_NAME: 'b' } }), { virtual: true });
+vi.mock('$amplify/env/agentic-pipeline', () => ({ env: { COURSE_ASSETS_BUCKET_NAME: 'b' } }));
 vi.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: vi.fn(async () => 'https://signed') }));
 vi.mock('@aws-sdk/client-s3', () => ({ S3Client: class {}, GetObjectCommand: class {} }));
 

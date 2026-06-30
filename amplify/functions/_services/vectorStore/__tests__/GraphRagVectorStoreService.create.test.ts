@@ -11,7 +11,7 @@ vi.mock('@langchain/openai', () => ({
   OpenAIEmbeddings: class { embedDocuments = embedDocumentsMock; },
 }));
 vi.mock('pdf-parse/lib/pdf-parse.js', () => ({ default: vi.fn(async () => ({ text: 'Cells contain mitochondria.' })) }));
-const runWriteMock = vi.fn(async () => ({ records: [] }));
+const runWriteMock = vi.fn(async (_cypher: string, _params: Record<string, unknown>) => ({ records: [] }));
 vi.mock('../implementations/neo4jClient', () => ({ runWrite: runWriteMock, runRead: vi.fn() }));
 
 describe('GraphRagVectorStoreService.createStore', () => {
