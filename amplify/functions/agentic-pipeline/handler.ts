@@ -9,6 +9,7 @@ import { DynamoDBSaver } from './checkpointer/saver';
 import { buildPipeline } from './graph/pipeline';
 import { buildRevisionPipeline } from './graph/revisionPipeline';
 import { resolveVectorStore, type VectorStoreResolution } from './utils/vectorStore';
+import { isRagMode, type RagMode } from '../_services/vectorStore';
 import { loadTransientMap, loadSavedMap } from './utils/loadCurrentMap';
 import { writeStartupProgress } from './utils/startupProgress';
 
@@ -42,6 +43,8 @@ interface AgenticPipelineArgs {
   compositeMapId?: string;
   // Revise: optional saved-map source. When present, load from rows; when absent, use transient session map.
   mapId?: string;
+  // RAG engine selection. Validated server-side; defaults to 'VECTOR'.
+  ragMode?: string;
 }
 
 type AgenticPipelineEvent = AppSyncResolverEvent<AgenticPipelineArgs>;
@@ -58,6 +61,7 @@ interface StartPipelineArgs {
   assetPaths?: string[];
   parentConceptKey?: string;
   compositeMapId?: string;
+  ragMode: RagMode;
 }
 
 interface ContinuePipelineArgs {
@@ -156,6 +160,8 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
   const graph = buildRevisionPipeline(checkpointer);
   const threadConfig: ThreadConfig = { configurable: { thread_id: `${session.threadId}_rev_${Date.now()}` } };
 
+  const sessionRagMode: RagMode = isRagMode((session as any).ragMode) ? (session as any).ragMode : 'VECTOR';
+
   await graph.invoke(
     {
       sessionId,
@@ -167,6 +173,7 @@ async function handleRevise({ sessionId, instruction, courseId: _courseId, mapId
       // Re-seed minimum brief context so userEditPatcher has it.
       generationBrief: null,
       vectorStoreId: session.vectorStoreId ?? null,
+      ragMode: sessionRagMode,
       assetPaths: [],
     },
     threadConfig,
@@ -187,6 +194,7 @@ async function handleStart({
   compositeMapId,
   graph,
   userId,
+  ragMode,
 }: StartPipelineArgs): Promise<string> {
   const assetPaths = (rawAssetPaths ?? []).filter((p) => !!p);
 
@@ -214,6 +222,7 @@ async function handleStart({
     assetPaths,
     courseId,
     compositeMapId,
+    ragMode,
   });
 
   const vectorStoreId = resolution.kind !== 'none' ? resolution.id : null;
@@ -226,6 +235,7 @@ async function handleStart({
       audienceInfo: audienceInfo ?? '',
       assetPaths,
       vectorStoreId,
+      ragMode,
       sessionId,
       userId,
       parentConceptKey: parentConceptKey ?? null,
@@ -278,6 +288,8 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
     if (!args.topic) return JSON.stringify({ error: 'topic is required for start' });
     if (!args.courseId) return JSON.stringify({ error: 'courseId is required for start' });
 
+    const ragMode: RagMode = isRagMode(args.ragMode) ? args.ragMode : 'VECTOR';
+
     return await handleStart({
       sessionId,
       topic: args.topic,
@@ -288,6 +300,7 @@ export const handler = async (event: AgenticPipelineEvent): Promise<string> => {
       assetPaths: args.assetPaths,
       parentConceptKey: args.parentConceptKey,
       compositeMapId: args.compositeMapId,
+      ragMode,
       graph,
       userId,
     });
