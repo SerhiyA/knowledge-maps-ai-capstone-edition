@@ -40,7 +40,7 @@ describe('metricsReport ragMode', () => {
       architectAttempts: 0,
       validationVerdict: null,
       vectorStoreId: null,
-    } as any);
+    });
     expect(report.ragMode).toBe('GRAPH');
   });
 });

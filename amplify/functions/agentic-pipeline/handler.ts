@@ -148,7 +148,10 @@ async function handleContinue({
   const threadConfig: ThreadConfig = { configurable: { thread_id: session.threadId } };
   await graph.invoke(new Command({ resume: userMessage }), threadConfig);
 
-  return finalizeSession(sessionId, graph, threadConfig, null, 'VECTOR');
+  const { data: course } = await client.models.Course.get({ id: session.courseId });
+  const sessionRagMode: RagMode = isRagMode(course?.ragMode) ? (course.ragMode as RagMode) : 'VECTOR';
+
+  return finalizeSession(sessionId, graph, threadConfig, session.vectorStoreId ?? null, sessionRagMode);
 }
 
 interface ReviseArgs {
