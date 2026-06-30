@@ -21,7 +21,7 @@ function newGraphId(): string {
 }
 
 export class GraphRagVectorStoreService implements IVectorStoreService {
-  async createStore({ name: _name, fileUrls }: CreateStoreInput): Promise<string> {
+  async createStore({ fileUrls }: CreateStoreInput): Promise<string> {
     // Lazy imports: avoid loading heavy @langchain/openai and @langchain/community at module init
     // time. The vectorStore barrel is imported by many pipeline nodes that never call createStore,
     // and @langchain/openai has a broken package subpath that causes import errors in unrelated test
@@ -36,6 +36,7 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
 
     for (const url of fileUrls) {
       const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to fetch source ${url}: ${res.status}`);
       const raw = await res.text();
       const fileName = url.split('/').pop() ?? 'source';
       const docs = chunkText(raw).map((c, idx) => new Document({ pageContent: c, metadata: { fileName, page: idx } }));
@@ -59,7 +60,7 @@ export class GraphRagVectorStoreService implements IVectorStoreService {
              SET e.name = $name, e.type = $type, e.embedding = $embedding
              WITH e
              MATCH (d:Source { graphId: $graphId, fileName: $fileName, page: $page })
-             MERGE (e)-[:MENTIONED_IN]->(d)`,
+             MERGE (e)-[:MENTIONED_IN { graphId: $graphId }]->(d)`,
             {
               graphId, canonicalId: normalizeEntityName(String(node.id)),
               name: String(node.id), type: node.type ?? 'Entity', embedding,

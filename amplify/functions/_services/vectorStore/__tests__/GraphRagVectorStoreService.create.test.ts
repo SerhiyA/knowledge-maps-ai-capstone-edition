@@ -31,6 +31,12 @@ describe('GraphRagVectorStoreService.createStore', () => {
     const calls = runWriteMock.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every(([, params]) => (params as any).graphId === graphId)).toBe(true);
+    // every relationship write (MENTIONED_IN and [r:REL) must carry graphId in the Cypher string
+    const relWrites = runWriteMock.mock.calls
+      .map(([cypher]) => cypher as string)
+      .filter((c) => c.includes('MENTIONED_IN') || c.includes('[r:REL'));
+    expect(relWrites.length).toBeGreaterThan(0);
+    expect(relWrites.every((c) => c.includes('graphId'))).toBe(true);
   });
 
   it('normalizeEntityName canonicalizes', async () => {
