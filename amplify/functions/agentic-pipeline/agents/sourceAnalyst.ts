@@ -24,7 +24,7 @@ export async function sourceAnalystNode(
   await writeMessage(state.sessionId, 'assistant', 'Analyzing uploaded files...', 'SourceAnalyst');
 
   const prompt = buildSourceAnalystPrompt(state.generationBrief);
-  const vectorStore = getVectorStoreService();
+  const vectorStore = getVectorStoreService(state.ragMode);
 
   let sourceAnalysis: SourceAnalysis;
   try {

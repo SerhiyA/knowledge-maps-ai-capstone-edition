@@ -1,5 +1,5 @@
 import { getAiApiService } from '../../_services/aiApi';
-import { getVectorStoreService } from '../../_services/vectorStore';
+import { getVectorStoreService, type RagMode } from '../../_services/vectorStore';
 import type { SourceCitation } from '../../_services/vectorStore';
 import { log } from '../../_utils/logger';
 import { SupportedAiModels } from '../types/aiModels';
@@ -56,7 +56,7 @@ export async function generateAgenticArticleCore(
     }
 
     const search = ctx.vectorStoreId
-      ? await searchSources(ctx.vectorStoreId, ctx.nodeLabel, ctx.nodeDescription, existingCitations)
+      ? await searchSources(ctx.vectorStoreId, ctx.ragMode, ctx.nodeLabel, ctx.nodeDescription, existingCitations)
       : { excerpts: '', newCitations: [] as SourceCitation[] };
 
     const allCitations = [...existingCitations, ...search.newCitations];
@@ -91,6 +91,7 @@ export async function generateAgenticArticleCore(
 
 interface ArticleContext {
   vectorStoreId: string | null;
+  ragMode: RagMode;
   nodeLabel: string;
   nodeDescription: string;
   parentMapName: string;
@@ -110,6 +111,7 @@ async function loadArticleContext(
 
   return {
     vectorStoreId: (course as any).vectorStoreId || null,
+    ragMode: (course as any).ragMode || 'VECTOR',
     nodeLabel: node.label || opts.nodeConceptKey,
     nodeDescription: node.description || '',
     parentMapName: (compositeMap as any)?.name || '',
@@ -217,11 +219,12 @@ function stripInternalFields(citations: SourceCitation[]): SourceCitation[] {
 
 async function searchSources(
   vectorStoreId: string,
+  ragMode: RagMode,
   nodeLabel: string,
   nodeDescription: string,
   existingCitations: SourceCitation[],
 ): Promise<{ excerpts: string; newCitations: SourceCitation[] }> {
-  const result = await getVectorStoreService().query({
+  const result = await getVectorStoreService(ragMode).query({
     storeId: vectorStoreId,
     prompt: `Find detailed information about "${nodeLabel}" (${nodeDescription}). Extract relevant passages, examples, and explanations from the source material and quote them.`,
     model: ARTICLE_SEARCH_MODEL,
